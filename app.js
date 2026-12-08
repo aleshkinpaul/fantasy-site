@@ -755,6 +755,7 @@
   const h2hSummary = (r) => `${int(r.wins)}–${int(r.draws)}–${int(r.losses)}`;
   const h2hTitle = (c) => c.league === "champions-league" ? c.title : `${c.country} · ${c.kind === "cup" ? "Кубок" : (c.division ? "Дивизион " + c.division : "Лига")}`;
   const h2hScore = (s) => s.every((x) => x != null) ? s.map(int).join(" : ") : "—";
+  const h2hHomeScore = (m, score) => h2hScore(m.home ? score : [score[1], score[0]]);
   const h2hRound = (m) => [m.stage, `тур ${m.tour}`].filter(Boolean).join(" · ");
   const h2hPoints = new Intl.PluralRules("ru");
   const pointsText = (n) => `${int(n)} ${{ one: "очко", few: "очка" }[h2hPoints.select(n)] || "очков"}`;
@@ -832,7 +833,7 @@
     const boards = h2hMatchBoards(m);
     const live = new Map((m.liveBoards || []).map((p) => [p.number, p]));
     const status = h2hStatus(m);
-    const orderScore = (score) => h2hScore(m.home ? score : [score[1], score[0]]);
+    const orderScore = (score) => h2hHomeScore(m, score);
     const comparable = [...live.values()].filter((p) => p.ours != null && p.theirs != null);
     const total = m.finished ? orderScore(m.fo) : comparable.length === 6
       ? orderScore(["ours", "theirs"].map((key) => comparable.reduce((sum, p) => sum + p[key], 0))) : null;
@@ -1112,11 +1113,22 @@
       .filter(({ match: m }) => m.finished && m.start && m.start < deadline && h2hOpponentKey(m.opponent, data) === key)
       .sort((a, b) => b.match.start.localeCompare(a.match.start));
     const r = h2hMeetingsRecord(prior);
+    const row = ({ competition: c, match: m }) => {
+      const areal = data.team || "AREAL FFC";
+      const rival = m.opponent.name || match.opponent.name || "Соперник";
+      const [home, away] = m.home ? [areal, rival] : [rival, areal];
+      const score = h2hHomeScore(m, m.score);
+      const outcome = score === "—" ? "" : h2hOutcome(m);
+      const label = { win: "Победа AREAL", draw: "Ничья", loss: "Победа соперника" }[outcome] || "Счёт не опубликован";
+      return `<li><div class="h2h-past-meta"><div><b>${h2hDate(m.start)}</b>
+        <small>${esc(h2hTitle(c))} · ${m.home ? "дома" : "в гостях"}</small></div>
+        <span class="h2h-form-chip ${outcome}">${label}</span></div>
+        <div class="h2h-past-score"><span>${esc(home)}</span><strong>${score}</strong><span>${esc(away)}</span></div></li>`;
+    };
     return `<section class="h2h-past-meetings"><div class="h2h-section-head"><h3>Очные встречи</h3>
       <a href="${opponentRoute(season, key)}">Открыть историю</a></div>
       ${prior.length ? `<p class="h2h-match-meta">Сыграно ${int(r.played)} · ${h2hSummary(r)} (В–Н–П)</p>
-        <ul>${prior.slice(0, 3).map(({ competition: c, match: m }) => `<li><span><b>${h2hDate(m.start)}</b>
-          <small>${esc(h2hTitle(c))} · ${m.home ? "дома" : "в гостях"}</small></span><strong>${h2hScore(m.score)}</strong></li>`).join("")}</ul>`
+        <ul>${prior.slice(0, 3).map(row).join("")}</ul>`
         : '<p class="h2h-match-empty">Первая встреча в нашей истории.</p>'}</section>`;
   }
 

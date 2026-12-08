@@ -659,9 +659,16 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
 .h2h-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 5px 12px; flex-wrap: wrap; }
 .h2h-section-head a { color: var(--pitch); font-size: 13px; font-weight: 600; }
 .h2h-past-meetings { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid var(--line); }
-.h2h-past-meetings ul { display: grid; gap: 3px; list-style: none; padding: 0; margin: 4px 0 0; }
-.h2h-past-meetings li { display: flex; justify-content: space-between; gap: 6px; align-items: center; padding: 4px 8px; border-radius: 6px; background: var(--chalk); font-size: 12px; }
-.h2h-past-meetings li small { display: block; color: var(--muted); }
+.h2h-past-meetings ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 4px 0 0; }
+.h2h-past-meetings li { padding: 6px 8px; border-radius: 6px; background: var(--chalk); font-size: 12px; }
+.h2h-past-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 8px; }
+.h2h-past-meta small { display: block; color: var(--muted); }
+.h2h-past-score {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr); align-items: center;
+  gap: 8px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); text-align: center;
+}
+.h2h-past-score span { font-weight: 600; overflow-wrap: anywhere; }
+.h2h-past-score strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 .h2h-past-meetings .h2h-match-meta { margin: 4px 0; }
 .h2h-opponent-search { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
 .h2h-opponent-search input {
