@@ -321,10 +321,29 @@
   function insightBlock(t) {
     const L = t.insightLeague, me = t.insightMe;
     if (!L && !me) return "";
-    const mdh = (s) => (window.marked ? window.marked.parse(s) : `<p>${esc(s)}</p>`);
-    return `<section class="callout insight" style="margin-top:0;border-left-color:var(--pitch)"><h2 style="margin-top:0">🧠 Разбор ${L && L.by ? `(резерв: ${L.by === "openclaw" ? "OpenClaw" : "OpenAI"})` : "Claude"}${L ? ` · ${esc(L.tour || "")}, ${L.window === "pre1" ? "за час до дедлайна" : L.window === "pre3" ? "за 3 часа" : L.window === "pre12" ? "за 12 часов" : "за сутки"}` : ""}</h2>
-      ${L ? `<p class="sub">${esc(dateTime(L.builtAt))} МСК (${ago(L.builtAt)})</p><div class="md">${mdh(L.league)}</div>` : ""}
-      ${me ? `<h3>Твой состав</h3><div class="md">${mdh(me)}</div>` : ""}</section>`;
+    const source = L?.by === "openclaw" ? "OpenClaw" : L?.by === "openai" ? "OpenAI API" : "Claude";
+    const timing = { pre1: "за час до дедлайна", pre3: "за 3 часа", pre12: "после обновления прогнозных составов", pre24: "за сутки" };
+    return `<section class="callout insight" style="margin-top:0;border-left-color:var(--pitch)"><h2 style="margin-top:0">🧠 Разбор тура${L?.tour ? ` · ${esc(L.tour)}` : ""}</h2>
+      ${L ? `<p class="sub">${esc([timing[L.window], dateTime(L.builtAt) + " МСК", source].filter(Boolean).join(" · "))}</p><div class="md">${insightMarkdown(L.league)}</div>` : ""}
+      ${me ? `<h3>Твой состав</h3><div class="md">${insightMarkdown(me)}</div>` : ""}</section>`;
+  }
+  function insightMarkdown(text) {
+    // У сгенерированных текстов разрешены только абзацы, списки и жирное выделение.
+    const inline = (s) => esc(s).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    const out = [];
+    let list = [];
+    const flush = () => {
+      if (list.length) out.push(`<ul>${list.map((line) => `<li>${inline(line)}</li>`).join("")}</ul>`);
+      list = [];
+    };
+    for (const line of String(text || "").split(/\r?\n/)) {
+      const item = /^\s*(?:[-*]|\d+\.)\s+(.+)/.exec(line);
+      if (item) { list.push(item[1]); continue; }
+      flush();
+      if (line.trim()) out.push(`<p>${inline(line.trim().replace(/^#{1,4}\s+/, ""))}</p>`);
+    }
+    flush();
+    return out.join("");
   }
   function tabScenarios(t, state) {
     return insightBlock(t) + tabScenariosModel(t, state);
