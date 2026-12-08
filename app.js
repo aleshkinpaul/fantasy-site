@@ -808,24 +808,47 @@
     const ours = { name: data.team || "AREAL FFC", key: "ours", own: true };
     const opponent = { ...m.opponent, name: m.opponent.name || "Соперник уточняется", key: "theirs" };
     const [home, away] = m.home ? [ours, opponent] : [opponent, ours];
+    const strength = m.strength;
+    const sideStats = (team) => strength?.[team.key];
     const heading = (t, venue) => `<div class="h2h-side">${h2hCrest(t, data.logos, t.own)}
       <small>${venue}</small><strong>${esc(t.name)}</strong></div>`;
+    const teamFo = (team) => {
+      const { fo, count, covered } = sideStats(team) || {};
+      if (fo == null) return "—";
+      const scope = covered != null && covered < count ? `${int(covered)} из ${int(count)} уч.` : `${int(count)} уч.`;
+      return `<strong>${int(fo)}</strong><small>${scope}</small>`;
+    };
+    const teamPlace = (team) => {
+      const table = sideStats(team)?.table;
+      if (!table) return "—";
+      const place = table.first === table.last ? `№ ${int(table.first)} из ${int(table.size)}`
+        : `${int(table.first)}–${int(table.last)}-е место`;
+      return `<strong>${place}</strong><small>${pointsText(table.points)}</small>`;
+    };
+    const comparisonRow = (label, metric) => `<div class="h2h-match-comparison-row h2h-match-grid">
+      <div>${metric(home)}</div><span>${label}</span><div>${metric(away)}</div></div>`;
+    const playerStats = (row) => strength?.overallDate ? `<span class="h2h-player-stats">
+      <span>${int(row?.fo)} ФО</span><span>${row?.place == null ? "ОЗ —" : `№ ${int(row.place)} в ОЗ`}</span></span>` : "";
     const boards = h2hMatchBoards(m);
     const live = new Map((m.liveBoards || []).map((p) => [p.number, p]));
     const status = h2hStatus(m);
     const orderScore = (score) => h2hScore(m.home ? score : [score[1], score[0]]);
     const comparable = [...live.values()].filter((p) => p.ours != null && p.theirs != null);
+    const total = m.finished ? orderScore(m.fo) : comparable.length === 6
+      ? orderScore(["ours", "theirs"].map((key) => comparable.reduce((sum, p) => sum + p[key], 0))) : null;
     const score = m.finished ? orderScore(m.score) : comparable.length
       ? orderScore([comparable.filter((p) => p.ours > p.theirs).length, comparable.filter((p) => p.theirs > p.ours).length])
       : "— : —";
     const lineup = m.finished ? "Итог по доскам" : live.size ? "Промежуточные ФО" : m.boards.length || m.preview?.mode === "published"
       ? "Опубликованная заявка" : boards.length ? "Прогноз по общим ФО" : "Заявка ожидается";
     const playerCell = (board, team, opponentTeam, side) => {
+      const player = board[team.key];
       const points = m.finished ? board[team.key]?.fo : live.get(board.number)?.[team.key];
       const other = m.finished ? board[opponentTeam.key]?.fo : live.get(board.number)?.[opponentTeam.key];
       const leads = points != null && other != null && points > other;
       return `<td class="h2h-board-cell ${side}"><span class="h2h-board-player">
-        ${h2hParticipant(board[team.key], team, m, profiles)}
+        <span class="h2h-board-profile">${h2hParticipant(player, team, m, profiles)}
+          ${player?.id ? playerStats(sideStats(team)?.players?.[player.id]) : ""}</span>
         <b class="h2h-board-fo${leads ? " h2h-board-lead" : ""}"
           ${leads ? `aria-label="${int(points)} ФО, больше очков на доске"` : ""}>${int(points)}</b></span></td>`;
     };
@@ -834,17 +857,32 @@
         && (team.own ? m.preview.bench : m.preview.opponentBench);
       const players = m.reserves?.[team.key]?.map((name) => ({ name })) ?? (projected ? projected.filter((p) => p.name) : null);
       return `<section class="h2h-match-bench ${side}" aria-label="Запасные · ${esc(team.name)}"><h3>Запасные</h3>
-        ${players?.length ? `<ul>${players.map((p) => `<li>${h2hParticipant(p, team, m, profiles)}</li>`).join("")}</ul>`
+        ${players?.length ? `<ul>${players.map((p, i) => `<li>${h2hParticipant(p, team, m, profiles)}
+          ${playerStats(sideStats(team)?.reserves?.[i])}</li>`).join("")}</ul>`
           : `<p>${players ? "Резерв пуст" : "Резерв уточняется"}</p>`}</section>`;
     };
     return `<p class="h2h-match-meta">${esc(h2hTitle(c))} · ${esc(h2hRound(m))}${m.start && m.start !== m.end ? " · " + dateTime(m.start) + " МСК" : ""}${h2hCupStatus(m) ? ` · <strong class="h2h-cup-status">${h2hCupStatus(m)}</strong>` : ""}</p>
       <div class="h2h-match-heading h2h-match-grid">${heading(home, "Хозяева")}
-        <div class="h2h-match-score"><strong>${score}</strong><small>${m.finished ? orderScore(m.fo) + " ФО" : status.text}</small></div>
+        <div class="h2h-match-score"><strong>${score}</strong>
+          ${total && total !== "—" ? `<small>${total} ФО за тур</small>` : ""}
+          ${m.finished ? "" : `<small>${status.text}</small>`}</div>
         ${heading(away, "Гости")}</div>
+      <section class="h2h-match-comparison" aria-label="Сравнение к старту тура">
+        <h3>К старту тура</h3>
+        ${comparisonRow("ФО заявки", teamFo)}
+        ${comparisonRow(c.kind === "cup" ? "Этап кубка" : "Таблица", teamPlace)}
+        <p>${strength?.overallDate
+          ? `ФО и места в ОЗ на ${fmt(strength.overallDate, { day: "numeric", month: "long" })}. ФО заявки включают запасных с данными.`
+          : "Срез общего зачёта к старту тура недоступен."}
+          ${[home, away].some((team) => {
+            const table = sideStats(team)?.table;
+            return table && table.first !== table.last;
+          }) ? "Диапазон мест при равенстве очков." : ""}</p>
+      </section>
       <div class="h2h-match-lineup"><h3>${lineup}</h3>${live.size && data.fetchedAt ? `<small>Снимок на ${fmt(data.fetchedAt, { hour: "2-digit", minute: "2-digit" })} МСК</small>` : ""}</div>
       ${boards.length ? `<table class="h2h-board-table"><colgroup><col><col class="h2h-board-number"><col></colgroup><thead><tr>
-        <th scope="col" class="h2h-board-cell home" aria-label="Основа и ФО хозяев">Основа <span>ФО</span></th><th scope="col">Доска</th>
-        <th scope="col" class="h2h-board-cell away" aria-label="Основа и ФО гостей"><span>ФО</span> Основа</th>
+        <th scope="col" class="h2h-board-cell home" aria-label="Основа и ФО за тур хозяев">Основа <span>ФО тура</span></th><th scope="col">Доска</th>
+        <th scope="col" class="h2h-board-cell away" aria-label="Основа и ФО за тур гостей"><span>ФО тура</span> Основа</th>
       </tr></thead><tbody>${boards.map((board) => `<tr>${playerCell(board, home, away, "home")}
         <th scope="row"><span class="h2h-board-index">${int(board.number)}</span></th>${playerCell(board, away, home, "away")}</tr>`).join("")}</tbody></table>
         <div class="h2h-match-reserves h2h-match-grid">${bench(home, "home")}${bench(away, "away")}</div>`
