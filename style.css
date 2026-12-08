@@ -614,6 +614,15 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
 .h2h-board-player { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
 .h2h-board-player strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .h2h-board-cell.away .h2h-board-player { flex-direction: row-reverse; text-align: right; }
+.h2h-participant { display: flex; align-items: center; min-width: 0; gap: 6px; overflow-wrap: anywhere; }
+.away .h2h-participant { flex-direction: row-reverse; text-align: right; }
+.h2h-player-avatar {
+  display: inline-grid; position: relative; place-items: center; flex: none; width: 24px; height: 24px;
+  border-radius: 50%; overflow: hidden; background: var(--pitch-soft); color: var(--pitch); font-size: 11px; font-weight: 700;
+}
+.h2h-player-avatar:has(img[data-loaded]) { color: transparent; }
+.h2h-player-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.h2h-player-avatar img[data-loaded] { opacity: 1; }
 .h2h-board-index { display: inline-grid; place-items: center; min-width: 24px; min-height: 23px; border-radius: 7px; color: var(--muted); background: var(--chalk); }
 .h2h-board-fo { min-width: 30px; text-align: center; font-size: 13px; padding: 2px 3px; border-radius: 6px; }
 .h2h-board-lead { color: var(--pitch); background: var(--pitch-soft); }
@@ -624,6 +633,8 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
 .h2h-match-bench ul { display: grid; gap: 4px; list-style: none; padding: 0; margin: 0; }
 .h2h-match-bench li, .h2h-match-bench p { font-size: 12px; overflow-wrap: anywhere; }
 .h2h-match-bench li { padding: 3px 6px; border-radius: 6px; background: var(--chalk); }
+.h2h-match-bench .h2h-player-avatar { width: 20px; height: 20px; }
+.h2h-match-bench .h2h-participant strong { font-weight: 500; }
 .h2h-match-bench p { color: var(--muted); }
 @media (max-width: 610px) {
   .areal-tabs { gap: 3px; flex-wrap: wrap; }
@@ -636,5 +647,7 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
   .h2h-match-content { padding-inline: 12px; }
   .h2h-board-table th, .h2h-board-table td { padding-inline: 3px; font-size: 12px; }
   .h2h-board-fo, .h2h-board-table thead .h2h-board-cell span { min-width: 22px; font-size: 12px; }
+  .h2h-participant { gap: 4px; }
+  .h2h-player-avatar, .h2h-match-bench .h2h-player-avatar { width: 18px; height: 18px; }
   .h2h-match-bench { padding-inline: 3px; }
 }

@@ -761,10 +761,11 @@
   const h2hStage = (stage) => stage ? stage[0].toLocaleUpperCase("ru") + stage.slice(1) : "";
   const h2hMatchKey = (c, m) => JSON.stringify([c.id, m.stageId, m.tour, m.opponent.id, m.start, m.home]);
   const h2hMatchTrigger = (c, m) => `type="button" aria-haspopup="dialog" data-h2h-match="${esc(h2hMatchKey(c, m))}"`;
+  const h2hCrestUrl = /^https:\/\/fantasy-h2h\.ru\/files\/uploads\/image\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif)$/i;
 
   function h2hCrest(team, logos, own = false) {
     const url = own ? "logo.png" : team.logo || logos?.[team.id];
-    const logo = own || /^https:\/\/fantasy-h2h\.ru\/files\/uploads\/image\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif)$/i.test(url || "");
+    const logo = own || h2hCrestUrl.test(url || "");
     const initials = (team.name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
     return `<span class="h2h-crest" aria-hidden="true">${esc(initials)}${logo ? `<img src="${esc(url)}" alt="" loading="lazy"
       referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`;
@@ -784,7 +785,22 @@
       .map((number) => ({ number, ours: ours.get(number), theirs: theirs.get(number) }));
   }
 
-  function h2hMatchDetails(c, m, data) {
+  function h2hParticipant(player, team, match, profiles) {
+    if (!player?.name) return '<strong>—</strong>';
+    const { name, id } = player;
+    const local = team.own && (profiles.find((p) => p.id === id) || profiles.find((p) => p.name === name));
+    const protocol = match.avatars?.[team.key] || {};
+    const url = local?.avatar || (Object.hasOwn(protocol, name) && protocol[name]) || player.avatar || "";
+    const image = /^avatars\/[\w.-]+\.(?:png|jpe?g|webp)$/i.test(url) || h2hCrestUrl.test(url)
+      || /^https:\/\/photobooth\.cdn\.sports\.ru\/preset\/[\w/%.-]+(?:\?[^\s"#]*)?$/.test(url)
+      || /^https:\/\/(?:pictures\.sports\.ru\/|s5o\.ru\/(?:storage\/simple|build\/images\/design\/avatars|common\/images\/blank_icons)\/)[\w./%-]+\.(?:png|jpe?g|webp)(?:\?[^\s"#]*)?$/i.test(url);
+    return `<span class="h2h-participant"><span class="h2h-player-avatar" aria-hidden="true">${esc([...name][0].toUpperCase())}
+      ${image ? `<img src="${esc(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+        onload="this.dataset.loaded='true'" onerror="this.remove()">` : ""}</span>
+      <strong>${esc(name)}</strong></span>`;
+  }
+
+  function h2hMatchDetails(c, m, data, profiles) {
     const ours = { name: data.team || "AREAL FFC", key: "ours", own: true };
     const opponent = { ...m.opponent, name: m.opponent.name || "Соперник уточняется", key: "theirs" };
     const [home, away] = m.home ? [ours, opponent] : [opponent, ours];
@@ -805,17 +821,17 @@
       const other = m.finished ? board[opponentTeam.key]?.fo : live.get(board.number)?.[opponentTeam.key];
       const leads = points != null && other != null && points > other;
       return `<td class="h2h-board-cell ${side}"><span class="h2h-board-player">
-        <strong>${esc(board[team.key]?.name || "—")}</strong>
+        ${h2hParticipant(board[team.key], team, m, profiles)}
         <b class="h2h-board-fo${leads ? " h2h-board-lead" : ""}"
           ${leads ? `aria-label="${int(points)} ФО, больше очков на доске"` : ""}>${int(points)}</b></span></td>`;
     };
     const bench = (team, side) => {
       const projected = m.preview?.mode === "projected" && m.preview[team.key]?.length
         && (team.own ? m.preview.bench : m.preview.opponentBench);
-      const names = m.reserves?.[team.key] ?? (projected ? projected.map((p) => p.name).filter(Boolean) : null);
+      const players = m.reserves?.[team.key]?.map((name) => ({ name })) ?? (projected ? projected.filter((p) => p.name) : null);
       return `<section class="h2h-match-bench ${side}" aria-label="Запасные · ${esc(team.name)}"><h3>Запасные</h3>
-        ${names?.length ? `<ul>${names.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
-          : `<p>${names ? "Резерв пуст" : "Резерв уточняется"}</p>`}</section>`;
+        ${players?.length ? `<ul>${players.map((p) => `<li>${h2hParticipant(p, team, m, profiles)}</li>`).join("")}</ul>`
+          : `<p>${players ? "Резерв пуст" : "Резерв уточняется"}</p>`}</section>`;
     };
     return `<p class="h2h-match-meta">${esc(h2hTitle(c))} · ${esc(h2hRound(m))}${m.start && m.start !== m.end ? " · " + dateTime(m.start) + " МСК" : ""}</p>
       <div class="h2h-match-heading h2h-match-grid">${heading(home, "Хозяева")}
@@ -831,7 +847,7 @@
         : `<p class="h2h-match-empty">${m.finished ? "В протоколе Fantasy H2H опубликован командный счёт." : "Составы появятся после публикации Fantasy H2H."}</p>`}`;
   }
 
-  function bindH2hMatchDialog(competitions, data) {
+  function bindH2hMatchDialog(competitions, data, profiles) {
     const dialog = app.querySelector("#h2h-match-dialog");
     const content = dialog.querySelector(".h2h-match-content");
     const close = dialog.querySelector(".h2h-match-close");
@@ -841,7 +857,7 @@
       button.addEventListener("click", () => {
         const [c, m] = matches.get(button.dataset.h2hMatch);
         opener = button;
-        content.innerHTML = h2hMatchDetails(c, m, data);
+        content.innerHTML = h2hMatchDetails(c, m, data, profiles);
         dialog.showModal();
         dialog.scrollTop = 0;
         close.focus({ preventScroll: true });
@@ -1014,7 +1030,7 @@
             <button type="button" class="h2h-match-close" aria-label="Закрыть окно">×</button></div>
           <div class="h2h-match-content"></div></dialog>`
         : '<p class="empty">Данные Fantasy H2H пока не загружены.</p>'}`;
-    if (competitions.length) bindH2hMatchDialog(competitions, data);
+    if (competitions.length) bindH2hMatchDialog(competitions, data, ov.profiles);
   }
 
   // ---------- роутер ----------
