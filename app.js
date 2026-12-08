@@ -740,7 +740,7 @@
 
   // ---------- франшиза Fantasy H2H ----------
   const h2hSummary = (r) => `${int(r.wins)}–${int(r.draws)}–${int(r.losses)}`;
-  const h2hTitle = (c) => `${c.country} · ${c.kind === "cup" ? "Кубок" : (c.division ? "Дивизион " + c.division : "Лига")}`;
+  const h2hTitle = (c) => c.league === "champions-league" ? c.title : `${c.country} · ${c.kind === "cup" ? "Кубок" : (c.division ? "Дивизион " + c.division : "Лига")}`;
   const h2hScore = (s) => s.every((x) => x != null) ? s.map(int).join(" : ") : "—";
   const h2hRound = (m) => [m.stage, `тур ${m.tour}`].filter(Boolean).join(" · ");
 
@@ -771,7 +771,7 @@
     const s = c.standing;
     const gap = s?.directBoundary?.points != null && s.own.points != null ? s.own.points - s.directBoundary.points : null;
     return `<section><h3>${esc(h2hTitle(c))}</h3>
-      ${s ? `<p><b>${int(s.own.place)}-е место из ${int(s.size)}</b> · ${int(s.own.points)} очков${gap != null ? " · Разница с границей прямого выхода " + (gap > 0 ? "+" : "") + int(gap) : ""}${s.playoffBoundary ? " · Граница стыков " + int(s.playoffBoundary.place) + "-е место" : ""}</p>` : ""}
+      ${s ? `<p><b>${int(s.own.place)}-е место из ${int(s.size)}</b> · ${int(s.own.points)} очков${gap != null ? " · Разница с границей прямого выхода " + (gap > 0 ? "+" : "") + int(gap) : ""}${s.playoffBoundary && c.league !== "champions-league" ? " · Граница стыков " + int(s.playoffBoundary.place) + "-е место" : ""}</p>` : ""}
       ${c.captain ? `<p>Капитан франшизы · <b>${esc(c.captain)}</b></p>` : ""}
       ${c.ranking?.length ? `<details class="h2h-result"><summary>Рейтинг франшизы по общим ФО</summary>
         <div class="table-wrap"><table><thead><tr><th>Место</th><th>Игрок AREAL</th><th class="num">Общие ФО</th><th>Позиция</th></tr></thead><tbody>
