@@ -468,3 +468,16 @@ td.score .sub { font-size: 11.5px; }
 .bar .who-cell { min-width: 0; }
 .bar .who-cell .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar .who-cell .pr { margin-left: auto; color: var(--muted); font-size: 12.5px; padding-left: 8px; }
+
+.h2h-person { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.h2h-competition, .h2h-result { border-top: 1px solid var(--line); }
+.h2h-competition > summary, .h2h-result > summary { cursor: pointer; padding: 10px 6px; }
+.h2h-result { margin-inline-start: 14px; }
+.h2h-result small, .h2h-fixture small { color: var(--muted); }
+.h2h-timeline { border-inline-start: 2px solid var(--line); margin-inline-start: 6px; padding-inline-start: 17px; }
+.h2h-day { position: relative; margin-bottom: 24px; }
+.h2h-day::before { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; inset: 5px auto auto -23px; background: var(--pitch); }
+.h2h-day h3 { margin: 0 0 7px; }
+.h2h-fixture { display: flex; justify-content: space-between; gap: 14px; padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.h2h-fixture small, .h2h-fixture strong { display: block; }
+.h2h-fixture > div:last-child { text-align: end; flex-shrink: 0; }
