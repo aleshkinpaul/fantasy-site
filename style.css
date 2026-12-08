@@ -519,6 +519,8 @@ td.score .sub { font-size: 11.5px; }
 .h2h-card progress::-moz-progress-bar { background: var(--mark); }
 .h2h-meter-label { margin-top: 3px; }
 .h2h-goal { margin-top: 10px; padding: 8px 10px; background: var(--pitch-soft); border-radius: 8px; }
+.h2h-goal.eliminated { background: var(--red-soft); }
+.h2h-cup-status { color: var(--ink); }
 .h2h-goal small, .h2h-goal strong { display: block; }
 .h2h-goal small { color: var(--muted); }
 .h2h-goal p { color: var(--muted); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
