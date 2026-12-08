@@ -785,33 +785,49 @@
   }
 
   function h2hMatchDetails(c, m, data) {
-    const ours = { name: data.team || "AREAL FFC" };
-    const opponent = { ...m.opponent, name: m.opponent.name || "Соперник уточняется" };
-    const side = (t, own) => `<div class="h2h-side">${h2hCrest(t, data.logos, own)}<strong>${esc(t.name)}</strong></div>`;
+    const ours = { name: data.team || "AREAL FFC", key: "ours", own: true };
+    const opponent = { ...m.opponent, name: m.opponent.name || "Соперник уточняется", key: "theirs" };
+    const [home, away] = m.home ? [ours, opponent] : [opponent, ours];
+    const heading = (t, venue) => `<div class="h2h-side">${h2hCrest(t, data.logos, t.own)}
+      <small>${venue}</small><strong>${esc(t.name)}</strong></div>`;
     const boards = h2hMatchBoards(m);
     const live = new Map((m.liveBoards || []).map((p) => [p.number, p]));
     const status = h2hStatus(m);
+    const orderScore = (score) => h2hScore(m.home ? score : [score[1], score[0]]);
+    const comparable = [...live.values()].filter((p) => p.ours != null && p.theirs != null);
+    const score = m.finished ? orderScore(m.score) : comparable.length
+      ? orderScore([comparable.filter((p) => p.ours > p.theirs).length, comparable.filter((p) => p.theirs > p.ours).length])
+      : "— : —";
     const lineup = m.finished ? "Итог по доскам" : live.size ? "Промежуточные ФО" : m.boards.length || m.preview?.mode === "published"
       ? "Опубликованная заявка" : boards.length ? "Прогноз по общим ФО" : "Заявка ожидается";
-    const row = ({ number, ours: player, theirs: rival }) => {
-      const a = m.finished ? player?.fo : live.get(number)?.ours;
-      const b = m.finished ? rival?.fo : live.get(number)?.theirs;
-      const decided = a != null && b != null;
-      const points = (value, lead) => `<td class="num${lead ? " h2h-board-lead" : ""}"${lead ? ` aria-label="${int(value)} ФО, больше очков на доске"` : ""}>${int(value)}</td>`;
-      return `<tr><th scope="row">${int(number)}</th>
-        <td>${esc(player?.name || "—")}</td>${points(a, decided && a > b)}
-        ${points(b, decided && b > a)}<td>${esc(rival?.name || "—")}</td></tr>`;
+    const playerCell = (board, team, opponentTeam, side) => {
+      const points = m.finished ? board[team.key]?.fo : live.get(board.number)?.[team.key];
+      const other = m.finished ? board[opponentTeam.key]?.fo : live.get(board.number)?.[opponentTeam.key];
+      const leads = points != null && other != null && points > other;
+      return `<td class="h2h-board-cell ${side}"><span class="h2h-board-player">
+        <strong>${esc(board[team.key]?.name || "—")}</strong>
+        <b class="h2h-board-fo${leads ? " h2h-board-lead" : ""}"
+          ${leads ? `aria-label="${int(points)} ФО, больше очков на доске"` : ""}>${int(points)}</b></span></td>`;
+    };
+    const bench = (team, side) => {
+      const projected = m.preview?.mode === "projected" && m.preview[team.key]?.length
+        && (team.own ? m.preview.bench : m.preview.opponentBench);
+      const names = m.reserves?.[team.key] ?? (projected ? projected.map((p) => p.name).filter(Boolean) : null);
+      return `<section class="h2h-match-bench ${side}" aria-label="Запасные · ${esc(team.name)}"><h3>Запасные</h3>
+        ${names?.length ? `<ul>${names.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+          : `<p>${names ? "Резерв пуст" : "Резерв уточняется"}</p>`}</section>`;
     };
     return `<p class="h2h-match-meta">${esc(h2hTitle(c))} · ${esc(h2hRound(m))}${m.start && m.start !== m.end ? " · " + dateTime(m.start) + " МСК" : ""}</p>
-      <div class="h2h-pair h2h-match-heading">${side(ours, true)}
-        ${m.finished ? `<div class="h2h-match-score"><strong>${h2hScore(m.score)}</strong><small>${h2hScore(m.fo)} ФО</small></div>`
-          : `<div class="h2h-status ${status.type}"><b>${status.text}</b></div>`}
-        ${side(opponent, false)}</div>
+      <div class="h2h-match-heading h2h-match-grid">${heading(home, "Хозяева")}
+        <div class="h2h-match-score"><strong>${score}</strong><small>${m.finished ? orderScore(m.fo) + " ФО" : status.text}</small></div>
+        ${heading(away, "Гости")}</div>
       <div class="h2h-match-lineup"><h3>${lineup}</h3>${live.size && data.fetchedAt ? `<small>Снимок на ${fmt(data.fetchedAt, { hour: "2-digit", minute: "2-digit" })} МСК</small>` : ""}</div>
-      ${boards.length ? `<table class="h2h-board-table"><colgroup><col class="h2h-board-number"><col><col span="2" class="h2h-board-points"><col></colgroup><thead><tr>
-        <th scope="col" aria-label="Номер доски">№</th><th scope="col">AREAL</th><th scope="col" class="num" aria-label="ФО AREAL">ФО</th>
-        <th scope="col" class="num" aria-label="ФО соперника">ФО</th><th scope="col">Соперник</th>
-      </tr></thead><tbody>${boards.map(row).join("")}</tbody></table>`
+      ${boards.length ? `<table class="h2h-board-table"><colgroup><col><col class="h2h-board-number"><col></colgroup><thead><tr>
+        <th scope="col" class="h2h-board-cell home" aria-label="Основа и ФО хозяев">Основа <span>ФО</span></th><th scope="col">Доска</th>
+        <th scope="col" class="h2h-board-cell away" aria-label="Основа и ФО гостей"><span>ФО</span> Основа</th>
+      </tr></thead><tbody>${boards.map((board) => `<tr>${playerCell(board, home, away, "home")}
+        <th scope="row"><span class="h2h-board-index">${int(board.number)}</span></th>${playerCell(board, away, home, "away")}</tr>`).join("")}</tbody></table>
+        <div class="h2h-match-reserves h2h-match-grid">${bench(home, "home")}${bench(away, "away")}</div>`
         : `<p class="h2h-match-empty">${m.finished ? "В протоколе Fantasy H2H опубликован командный счёт." : "Составы появятся после публикации Fantasy H2H."}</p>`}`;
   }
 
