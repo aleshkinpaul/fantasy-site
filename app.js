@@ -759,6 +759,8 @@
   const h2hOutcome = (m) => m.score[0] > m.score[1] ? "win" : m.score[0] < m.score[1] ? "loss" : "draw";
   const h2hOutcomeLabels = { win: "Победа", draw: "Ничья", loss: "Поражение" };
   const h2hStage = (stage) => stage ? stage[0].toLocaleUpperCase("ru") + stage.slice(1) : "";
+  const h2hMatchKey = (c, m) => JSON.stringify([c.id, m.stageId, m.tour, m.opponent.id, m.start, m.home]);
+  const h2hMatchTrigger = (c, m) => `type="button" aria-haspopup="dialog" data-h2h-match="${esc(h2hMatchKey(c, m))}"`;
 
   function h2hCrest(team, logos, own = false) {
     const url = own ? "logo.png" : team.logo || logos?.[team.id];
@@ -772,6 +774,69 @@
     if (!m.start || m.start === m.end) return { type: "scheduled", text: "Время уточняется" };
     if (Date.parse(m.start) > Date.now()) return { type: "scheduled", text: fmt(m.start, { hour: "2-digit", minute: "2-digit" }) + " МСК" };
     return m.end && Date.parse(m.end) < Date.now() ? { type: "pending", text: "Ждём результата" } : { type: "live", text: "Идёт матч" };
+  }
+
+  function h2hMatchBoards(m) {
+    if (m.boards.length) return m.boards;
+    const ours = new Map((m.preview?.ours || []).map((p) => [p.number, p]));
+    const theirs = new Map((m.preview?.theirs || []).map((p) => [p.number, p]));
+    return [...new Set([...ours.keys(), ...theirs.keys()])].sort((a, b) => a - b)
+      .map((number) => ({ number, ours: ours.get(number), theirs: theirs.get(number) }));
+  }
+
+  function h2hMatchDetails(c, m, data) {
+    const ours = { name: data.team || "AREAL FFC" };
+    const opponent = { ...m.opponent, name: m.opponent.name || "Соперник уточняется" };
+    const side = (t, own) => `<div class="h2h-side">${h2hCrest(t, data.logos, own)}<strong>${esc(t.name)}</strong></div>`;
+    const boards = h2hMatchBoards(m);
+    const live = new Map((m.liveBoards || []).map((p) => [p.number, p]));
+    const status = h2hStatus(m);
+    const lineup = m.finished ? "Итог по доскам" : live.size ? "Промежуточные ФО" : m.boards.length || m.preview?.mode === "published"
+      ? "Опубликованная заявка" : boards.length ? "Прогноз по общим ФО" : "Заявка ожидается";
+    const row = ({ number, ours: player, theirs: rival }) => {
+      const a = m.finished ? player?.fo : live.get(number)?.ours;
+      const b = m.finished ? rival?.fo : live.get(number)?.theirs;
+      const decided = a != null && b != null;
+      const points = (value, lead) => `<td class="num${lead ? " h2h-board-lead" : ""}"${lead ? ` aria-label="${int(value)} ФО, больше очков на доске"` : ""}>${int(value)}</td>`;
+      return `<tr><th scope="row">${int(number)}</th>
+        <td>${esc(player?.name || "—")}</td>${points(a, decided && a > b)}
+        ${points(b, decided && b > a)}<td>${esc(rival?.name || "—")}</td></tr>`;
+    };
+    return `<p class="h2h-match-meta">${esc(h2hTitle(c))} · ${esc(h2hRound(m))}${m.start && m.start !== m.end ? " · " + dateTime(m.start) + " МСК" : ""}</p>
+      <div class="h2h-pair h2h-match-heading">${side(ours, true)}
+        ${m.finished ? `<div class="h2h-match-score"><strong>${h2hScore(m.score)}</strong><small>${h2hScore(m.fo)} ФО</small></div>`
+          : `<div class="h2h-status ${status.type}"><b>${status.text}</b></div>`}
+        ${side(opponent, false)}</div>
+      <div class="h2h-match-lineup"><h3>${lineup}</h3>${live.size && data.fetchedAt ? `<small>Снимок на ${fmt(data.fetchedAt, { hour: "2-digit", minute: "2-digit" })} МСК</small>` : ""}</div>
+      ${boards.length ? `<table class="h2h-board-table"><colgroup><col class="h2h-board-number"><col><col span="2" class="h2h-board-points"><col></colgroup><thead><tr>
+        <th scope="col" aria-label="Номер доски">№</th><th scope="col">AREAL</th><th scope="col" class="num" aria-label="ФО AREAL">ФО</th>
+        <th scope="col" class="num" aria-label="ФО соперника">ФО</th><th scope="col">Соперник</th>
+      </tr></thead><tbody>${boards.map(row).join("")}</tbody></table>`
+        : `<p class="h2h-match-empty">${m.finished ? "В протоколе Fantasy H2H опубликован командный счёт." : "Составы появятся после публикации Fantasy H2H."}</p>`}`;
+  }
+
+  function bindH2hMatchDialog(competitions, data) {
+    const dialog = app.querySelector("#h2h-match-dialog");
+    const content = dialog.querySelector(".h2h-match-content");
+    const close = dialog.querySelector(".h2h-match-close");
+    const matches = new Map(competitions.flatMap((c) => c.matches.map((m) => [h2hMatchKey(c, m), [c, m]])));
+    let opener;
+    app.querySelectorAll("[data-h2h-match]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const [c, m] = matches.get(button.dataset.h2hMatch);
+        opener = button;
+        content.innerHTML = h2hMatchDetails(c, m, data);
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        close.focus({ preventScroll: true });
+      });
+    });
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (e) => {
+      const box = dialog.getBoundingClientRect();
+      if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) dialog.close();
+    });
+    dialog.addEventListener("close", () => opener?.focus({ preventScroll: true }));
   }
 
   function h2hScenario(context, profile) {
@@ -849,20 +914,18 @@
       ${h2hGoal(p.goal)}
       ${form ? `<div class="h2h-card-form"><small>Последние матчи</small><div>${form}</div></div>` : ""}
       ${c.record.scored ? `<p class="h2h-card-fo">ФО сезона <b>${h2hScore([c.record.ownFo, c.record.oppFo])}</b> · ${num(c.record.avgFo)} за матч</p>` : ""}
-      ${next ? `<div class="h2h-card-next">${h2hCrest(next.opponent, logos)}<div>
+      ${next ? `<button class="h2h-card-next h2h-match-trigger" ${h2hMatchTrigger(c, next)}>${h2hCrest(next.opponent, logos)}<span>
         <small>${status.type === "scheduled" ? "Следующий матч" : status.text} · ${fmt(next.start, { day: "numeric", month: "short" })}</small>
-        <strong>${esc(next.opponent.name || "Соперник уточняется")}</strong></div></div>` : ""}
+        <strong>${esc(next.opponent.name || "Соперник уточняется")}</strong></span><span class="h2h-open-icon" aria-hidden="true">›</span></button>` : ""}
       <div class="h2h-card-details">${h2hStanding(c, logos)}</div>
     </article>`;
   }
 
   function h2hHistory(c, logos) {
     return c.matches.filter((m) => m.finished).slice().reverse().map((m) => {
-      const boards = m.boards.map(({ number, ours, theirs }) => `<tr><td>${int(number)}</td><td>${esc(ours.name || "—")}</td><td class="num">${h2hScore([ours.fo, theirs.fo])}</td><td>${esc(theirs.name || "—")}</td></tr>`).join("");
-      return `<details class="h2h-result"><summary><span class="h2h-person">${h2hCrest(m.opponent, logos)}<strong>${esc(m.opponent.name || "Соперник уточняется")}</strong></span>
+      return `<button class="h2h-history-match h2h-match-trigger" ${h2hMatchTrigger(c, m)}><span class="h2h-person">${h2hCrest(m.opponent, logos)}<strong>${esc(m.opponent.name || "Соперник уточняется")}</strong></span>
         <span class="h2h-form-chip ${h2hOutcome(m)}" aria-label="${h2hOutcomeLabels[h2hOutcome(m)]}">${h2hScore(m.score)}</span>
-        <small>${h2hScore(m.fo)} ФО · ${esc(h2hRound(m))} · ${dateTime(m.start)}</small></summary>
-        ${boards ? `<div class="table-wrap"><table><thead><tr><th>Доска</th><th>AREAL</th><th class="num">ФО</th><th>Соперник</th></tr></thead><tbody>${boards}</tbody></table></div>` : ""}</details>`;
+        <small>${h2hScore(m.fo)} ФО · ${esc(h2hRound(m))} · ${dateTime(m.start)}</small><span class="h2h-open-icon" aria-hidden="true">›</span></button>`;
     }).join("");
   }
 
@@ -905,11 +968,12 @@
           const club = { name: data.team || "AREAL FFC" };
           const teams = m.home ? [club, m.opponent] : [m.opponent, club];
           const status = h2hStatus(m);
-          const side = (t) => `<div class="h2h-side">${h2hCrest(t, data.logos, t === club)}<strong>${esc(t.name || "Соперник уточняется")}</strong></div>`;
-          return `<article class="h2h-fixture"><div class="h2h-fixture-head">
-            <strong>${esc(h2hTitle(c))}</strong><small>${esc(h2hRound(m))}</small></div>
-            <div class="h2h-pair">${side(teams[0])}<div class="h2h-status ${status.type}"><b>${status.text}</b></div>${side(teams[1])}</div>
-          </article>${show ? `<div class="callout insight"><h4>Разбор перед туром</h4><p class="sub">${dateTime(a.builtAt)} МСК</p><div class="md">${insightMarkdown(a.franchise)}</div></div>` : ""}`;
+          const side = (t) => `<span class="h2h-side">${h2hCrest(t, data.logos, t === club)}<strong>${esc(t.name || "Соперник уточняется")}</strong></span>`;
+          return `<button class="h2h-fixture h2h-match-trigger" ${h2hMatchTrigger(c, m)}><span class="h2h-fixture-head">
+            <strong>${esc(h2hTitle(c))}</strong><small>${esc(h2hRound(m))}</small></span>
+            <span class="h2h-pair">${side(teams[0])}<span class="h2h-status ${status.type}"><b>${status.text}</b></span>${side(teams[1])}</span>
+            <span class="h2h-fixture-more">Составы и доски <span aria-hidden="true">›</span></span>
+          </button>${show ? `<div class="callout insight"><h4>Разбор перед туром</h4><p class="sub">${dateTime(a.builtAt)} МСК</p><div class="md">${insightMarkdown(a.franchise)}</div></div>` : ""}`;
         }).join("")}</section>`).join("")}</div></section>`;
   }
 
@@ -928,8 +992,13 @@
       ${arealTabs(route.tab, selected)}
       ${competitions.length ? `<nav class="h2h-filters" aria-label="Турниры франшизы">${filters}</nav>
         ${route.tab === "matches" ? h2hMatches(competitions, data) : h2hSeason(data, selected, competitions, ov.profiles)}
-        <p class="h2h-source"><a href="${source}">Fantasy H2H</a> · ${dateTime(data.fetchedAt)} МСК</p>`
+        <p class="h2h-source"><a href="${source}">Fantasy H2H</a> · ${dateTime(data.fetchedAt)} МСК</p>
+        <dialog id="h2h-match-dialog" class="h2h-match-dialog" aria-labelledby="h2h-match-title">
+          <div class="h2h-match-top"><h2 id="h2h-match-title">Составы и доски</h2>
+            <button type="button" class="h2h-match-close" aria-label="Закрыть окно">×</button></div>
+          <div class="h2h-match-content"></div></dialog>`
         : '<p class="empty">Данные Fantasy H2H пока не загружены.</p>'}`;
+    if (competitions.length) bindH2hMatchDialog(competitions, data);
   }
 
   // ---------- роутер ----------
