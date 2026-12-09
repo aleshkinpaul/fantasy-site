@@ -823,6 +823,7 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px 12px;
   padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
 }
+.h2h-archive-coverage { margin: -5px 0 14px; color: var(--muted); font-size: 13px; }
 .h2h-analysis-controls label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
 .h2h-analysis-controls select {
   min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line);

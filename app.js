@@ -122,7 +122,7 @@
     if (p[0] === "franchise" || p[0] === "areal") {
       if (p[1] === "opponents") return { page: "areal", tab: "opponents", season: p[2], opponent: p[3] };
       const tab = p[1] === "matches" || p[1] === "analytics" ? p[1] : p[1] === "season" || p[0] === "franchise" ? "season" : "overview";
-      return { page: "areal", tab, league: p[2] || "all", view: p[3] };
+      return { page: "areal", tab, league: p[2] || "all", view: p[3], season: p[4] };
     }
     if (p[0] === "rules") return { page: "rules", tab: p[1] === "method" ? "method" : "rules" };
     return { page: "areal", tab: "overview" };
@@ -754,7 +754,8 @@
 
   // ---------- франшиза Fantasy H2H ----------
   const h2hSummary = (r) => `${int(r.wins)}–${int(r.draws)}–${int(r.losses)}`;
-  const h2hTitle = (c) => c.league === "champions-league" ? c.title : `${c.country} · ${c.kind === "cup" ? "Кубок" : (c.division ? "Дивизион " + c.division : "Лига")}`;
+  const h2hTitle = (c) => c.league === "champions-league" || !Object.hasOwn(LG_ABBR, c.league)
+    ? c.title || c.country : `${c.country} · ${c.kind === "cup" ? "Кубок" : (c.division ? "Дивизион " + c.division : "Лига")}`;
   const h2hScore = (s) => s.every((x) => x != null) ? s.map(int).join(" : ") : "—";
   const h2hHomeScore = (m, score) => h2hScore(m.home ? score : [score[1], score[0]]);
   const h2hRound = (m) => [m.stage, `тур ${m.tour}`].filter(Boolean).join(" · ");
@@ -1380,6 +1381,8 @@
     ["conversion", "ФО и счёт"], ["meetings", "Очные встречи"],
     ["forecasts", "Прогнозы"],
   ];
+  const h2hAnalyticsRoute = (league, view, season) =>
+    `#/areal/analytics/${encodeURIComponent(league)}/${encodeURIComponent(view)}${season ? "/" + encodeURIComponent(season) : ""}`;
   const h2hSigned = (n) => (n > 0 ? "+" : "") + int(n);
   const h2hDelta = (pair) => pair?.length === 2 && pair.every(Number.isFinite) ? pair[0] - pair[1] : null;
   const analyticsEmpty = '<p class="empty">В выбранной выборке пока нет данных.</p>';
@@ -1512,13 +1515,13 @@
       ${h2hAnalyticsMatchList(scored, `Все матчи на графике · ${int(scored.length)}`, describe)}`;
   }
 
-  function h2hRivalAnalysis(matches, key, data) {
+  function h2hRivalAnalysis(matches, key, data, season) {
     const rows = matches.filter(({ m }) => h2hOpponentKey(m.opponent, data) === key);
     if (!rows.length) return analyticsEmpty;
     const r = h2hMeetingsRecord(rows.map(({ m }) => ({ match: m })));
     const maxFo = Math.max(1, ...rows.flatMap(({ m }) => m.fo.filter(Number.isFinite)));
     return `<h2>История встреч</h2><p class="lede">Зелёная полоса — ФО AREAL, нейтральная — ФО соперника. Масштаб одинаков для всех матчей выбранной пары.</p>
-      <div class="h2h-season-summary">${h2hResultsBalance(r)}<a class="h2h-analytics-link" href="${opponentRoute(data.season, key)}">Профиль соперника</a></div>
+      <div class="h2h-season-summary">${h2hResultsBalance(r)}<a class="h2h-analytics-link" href="${opponentRoute(season, key)}">Профиль соперника</a></div>
       <div class="h2h-analysis-table">${rows.slice().reverse().map(({ c, m }) => `
         <button class="h2h-rival-row h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
           <span><strong>${h2hDate(m.start)}</strong><small>${esc(h2hTitle(c))} · ${m.home ? "Дома" : "В гостях"}</small></span>
@@ -1570,27 +1573,54 @@
       ${waiting.length ? h2hAnalyticsMatchList(waiting, `Сохранённые оценки без итога · ${int(waiting.length)}`, describe) : ""}`;
   }
 
-  function h2hAnalytics(competitions, view, league, profiles) {
+  function h2hAnalyticsSeason(data, competitions, profiles, requested) {
+    const seasons = [[data.season, data.title], ...Object.entries(data.history)
+      .filter(([year, entry]) => year !== data.season && Object.keys(entry.matches || {}).length)
+      .sort(([a], [b]) => Number(b) - Number(a)).map(([year, entry]) => [year, entry.title])];
+    const archived = requested !== data.season && seasons.some(([year]) => year === requested);
+    if (!archived) return { year: data.season, title: data.title, archived, seasons, competitions, profiles };
+    const byCompetition = new Map(), players = new Map();
+    for (const { competition, match } of h2hSeasonMeetings(data, requested)) {
+      if (!byCompetition.has(competition.id)) byCompetition.set(competition.id, { ...competition, matches: [] });
+      byCompetition.get(competition.id).matches.push(match);
+      for (const { ours } of match.boards) {
+        if (ours.id) players.set(String(ours.id), { id: String(ours.id), name: ours.name || String(ours.id) });
+      }
+    }
+    return { year: requested, title: data.history[requested].title, archived, seasons,
+      competitions: [...byCompetition.values()], profiles: [...players.values()].sort((a, b) => a.name.localeCompare(b.name, "ru")) };
+  }
+
+  function h2hAnalytics(selection, view, league) {
+    const { competitions, profiles, seasons, year, archived } = selection;
+    const matches = archived ? competitions.flatMap((c) => c.matches) : [];
+    const complete = matches.filter((m) => m.boards.filter((b) => Number.isInteger(b.number) && b.number >= 1 && b.number <= 6
+      && h2hDelta([b.ours.fo, b.theirs.fo]) != null).length === 6).length;
     return `<div class="h2h-analytics" data-view="${view}">
+      ${seasons.length > 1 ? `<nav class="h2h-filters" aria-label="Сезон для аналитики">${seasons.map(([id, title]) =>
+        `<a href="${h2hAnalyticsRoute("all", view, id)}"${id === year ? ' aria-current="page"' : ""}>${esc(title || id)}</a>`).join("")}</nav>` : ""}
+      ${archived ? `<p class="lede h2h-archive-coverage">${competitions.length === 1 ? esc(h2hTitle(competitions[0])) : `Турниров · ${int(competitions.length)}`}.
+        Матчей в архиве · ${int(matches.length)}. Полные протоколы · ${int(complete)} из ${int(matches.length)}.</p>` : ""}
       <nav class="h2h-filters" aria-label="Виды аналитики">${H2H_ANALYTICS.map(([id, name]) =>
-        `<a href="#/areal/analytics/${encodeURIComponent(league)}/${id}"${id === view ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+        `<a href="${h2hAnalyticsRoute(league, id, archived ? year : "")}"${id === view ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
       <div class="h2h-analysis-controls">
         <label>Турнир<select name="competition">${h2hAnalyticsOptions([["all", "Все турниры"], ...competitions.map((c) => [c.id, h2hTitle(c)])])}</select></label>
-        <label>Период<select name="period">${h2hAnalyticsOptions([["all", "Весь сезон"], ["30", "Последние 30 дней"], ["90", "Последние 90 дней"]])}</select></label>
+        <label>Период<select name="period">${h2hAnalyticsOptions([["all", "Весь сезон"],
+          ["30", archived ? "Последние 30 дней сезона" : "Последние 30 дней"], ["90", archived ? "Последние 90 дней сезона" : "Последние 90 дней"]])}</select></label>
         ${view === "players" ? `<label>Игрок<select name="player">${h2hAnalyticsOptions(profiles.map((p) => [p.id, p.name]))}</select></label>
           <label>Доска<select name="board">${h2hAnalyticsOptions([["", "Все доски"], ...[1, 2, 3, 4, 5, 6].map((n) => [n, n])])}</select></label>` : ""}
         ${view === "meetings" ? '<label>Соперник<select name="rival"></select></label>' : ""}
       </div><section class="h2h-analytics-content"></section></div>`;
   }
 
-  function bindH2hAnalytics(competitions, data) {
+  function bindH2hAnalytics(selection, data) {
     const root = app.querySelector(".h2h-analytics");
     const controls = root.querySelector(".h2h-analysis-controls");
     const output = root.querySelector(".h2h-analytics-content");
     const value = (name) => controls.querySelector(`[name="${name}"]`)?.value;
-    const all = competitions.flatMap((c) => c.matches.filter((m) => m.finished || root.dataset.view === "forecasts").map((m) => ({ c, m })))
+    const all = selection.competitions.flatMap((c) => c.matches.filter((m) => m.finished || root.dataset.view === "forecasts").map((m) => ({ c, m })))
       .sort((a, b) => (Date.parse(a.m.start) || 0) - (Date.parse(b.m.start) || 0));
-    const latest = Date.parse(data.fetchedAt) || Date.now();
+    const latest = Date.parse(selection.archived ? all.at(-1)?.m.start : data.fetchedAt) || Date.now();
     const update = () => {
       const tournament = value("competition");
       const cutoff = value("period") === "all" ? -Infinity : latest - Number(value("period")) * 864e5;
@@ -1616,7 +1646,7 @@
         form: () => h2hFormAnalysis(matches),
         players: () => h2hPlayerAnalysis(matches, value("player"), Number(value("board"))),
         conversion: () => h2hConversion(matches),
-        meetings: () => h2hRivalAnalysis(matches, value("rival"), data),
+        meetings: () => h2hRivalAnalysis(matches, value("rival"), data, selection.year),
         forecasts: () => h2hForecastAnalysis(matches),
       };
       output.innerHTML = matches.length || root.dataset.view === "forecasts" ? renderView[root.dataset.view]() : analyticsEmpty;
@@ -1635,8 +1665,10 @@
     const leagues = new Map([["all", "Все турниры"], ...sorted.map((c) => [c.league, LG_ABBR[c.league] || c.country])]);
     const selected = leagues.has(route.league) ? route.league : "all";
     const competitions = sorted.filter((c) => selected === "all" || c.league === selected);
-    const hasData = competitions.length || (route.tab === "opponents" && Object.keys(history).length);
-    const seasonTitle = (route.tab === "opponents" && history[route.season]?.title) || data.title;
+    const analytics = route.tab === "analytics" ? h2hAnalyticsSeason(data, competitions, ov.profiles, route.season) : null;
+    const hasData = analytics ? analytics.competitions.length || analytics.seasons.length > 1
+      : competitions.length || (route.tab === "opponents" && Object.keys(history).length);
+    const seasonTitle = analytics?.title || (route.tab === "opponents" && history[route.season]?.title) || data.title;
     const filters = [...leagues].map(([id, label]) => `<a href="${arealRoute(route.tab, id)}"${id === selected ? ' aria-current="page"' : ""}>${esc(label)}</a>`).join("");
     const source = /^https:\/\/fantasy-h2h\.ru\/api\/franchise\/season_info\/\d+\/566$/.test(data.source || "") ? data.source : "https://fantasy-h2h.ru/h2h";
     const view = H2H_ANALYTICS.some(([id]) => id === route.view) ? route.view : "boards";
@@ -1646,7 +1678,7 @@
         <h1>${heading}</h1></div></div>
       ${arealTabs(route.tab, selected)}
       ${hasData ? `${route.tab === "opponents" ? h2hOpponentPage(data, route) : route.tab === "analytics"
-        ? h2hAnalytics(competitions, view, selected, ov.profiles) : `
+        ? h2hAnalytics(analytics, view, selected) : `
         <nav class="h2h-filters" aria-label="Турниры франшизы">${filters}</nav>
         ${route.tab === "matches" ? h2hMatches(competitions, data) : h2hSeason(data, selected, competitions, ov.profiles)}`}
         <p class="h2h-source"><a href="${source}">Fantasy H2H</a> · ${dateTime(data.fetchedAt)} МСК</p>
@@ -1656,7 +1688,7 @@
           <div class="h2h-match-content"></div></dialog>`
         : '<p class="empty">Данные Fantasy H2H пока не загружены.</p>'}`;
     if (app.querySelector("#h2h-match-dialog")) bindH2hMatchDialog(competitions, data, ov.profiles);
-    if (app.querySelector(".h2h-analytics")) bindH2hAnalytics(competitions, data);
+    if (app.querySelector(".h2h-analytics")) bindH2hAnalytics(analytics, data);
     const search = app.querySelector("#h2h-opponent-search");
     if (search) search.addEventListener("input", () => {
       const query = search.value.trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
