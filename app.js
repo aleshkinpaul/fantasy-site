@@ -1037,19 +1037,101 @@
     </details>`;
   }
 
-  function h2hHistory(c, logos) {
-    return c.matches.filter((m) => m.finished).slice().reverse().map((m) => {
-      return `<button class="h2h-history-match h2h-match-trigger" ${h2hMatchTrigger(c, m)}><span class="h2h-person">${h2hCrest(m.opponent, logos)}<strong>${esc(m.opponent.name || "Соперник уточняется")}</strong></span>
-        <span class="h2h-form-chip ${h2hOutcome(m)}" aria-label="${h2hOutcomeLabels[h2hOutcome(m)]}">${h2hScore(m.score)}</span>
-        <small>${h2hScore(m.fo)} ФО · ${esc(h2hRound(m))} · ${dateTime(m.start)}</small><span class="h2h-open-icon" aria-hidden="true">›</span></button>`;
+  function h2hSeasonResults(results, competitions, logos) {
+    if (!results.length) return '<p class="empty">Сыгранных матчей пока нет.</p>';
+    const row = ({ c, m }) => {
+      const score = h2hScore(m.score);
+      return `<button class="h2h-season-match h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+        ${h2hCrest(m.opponent, logos)}<span><strong>${esc(m.opponent.name || "Соперник уточняется")}</strong>
+          <small>${h2hDate(m.start)} · ${esc(h2hRound(m))}</small></span>
+        <span class="h2h-season-match-tournament">${h2hLeagueLogo(c)}<small>${esc(h2hTitle(c))}</small></span>
+        <span class="h2h-season-match-score">
+          ${score === "—" ? score : `<span class="h2h-form-chip ${h2hOutcome(m)}" aria-label="${h2hOutcomeLabels[h2hOutcome(m)]} ${score}">${h2hOutcomeMarks[h2hOutcome(m)]} ${score}</span>`}
+          <small>${h2hScore(m.fo)} ФО</small></span><span class="h2h-open-icon" aria-hidden="true">›</span>
+      </button>`;
+    };
+    const archive = competitions.map((c) => {
+      const matches = results.filter((result) => result.c === c);
+      if (!matches.length) return "";
+      return `<details class="h2h-card"><summary class="h2h-season-disclosure">
+        ${h2hLeagueLogo(c)}<span><strong>${esc(h2hTitle(c))}</strong><small>Матчей · ${int(matches.length)}</small></span>
+        ${h2hOutcomeTally(c.record)}<span class="h2h-tournament-chevron" aria-hidden="true"></span></summary>
+        <div class="h2h-season-entries">${matches.map(row).join("")}</div></details>`;
     }).join("");
+    return `<p class="lede">Счёт и ФО указаны в порядке «AREAL : соперник».</p>
+      <div class="h2h-season-entries">${results.slice(0, 4).map(row).join("")}</div>
+      <details class="h2h-season-archive"><summary class="h2h-season-disclosure">
+        <strong>Все результаты по турнирам</strong><span class="h2h-tournament-chevron" aria-hidden="true"></span>
+      </summary><div class="h2h-cards">${archive}</div></details>`;
+  }
+
+  function h2hDuelRecord(duels) {
+    const record = { played: duels.length, wins: 0, draws: 0, losses: 0, ownFo: 0 };
+    for (const { board, outcome } of duels) {
+      record[{ win: "wins", draw: "draws", loss: "losses" }[outcome]]++;
+      record.ownFo += board.ours.fo;
+    }
+    return record;
+  }
+
+  function h2hSeasonMembers(results, members, profiles) {
+    const byPlayer = new Map();
+    for (const { c, m } of results) {
+      for (const board of m.boards) {
+        const id = String(board.ours.id || "");
+        if (!id || !Number.isFinite(board.ours.fo) || !Number.isFinite(board.theirs.fo)) continue;
+        const tournaments = byPlayer.get(id) || new Map();
+        const duels = tournaments.get(c) || [];
+        duels.push({ m, board, outcome: h2hOutcome({ score: [board.ours.fo, board.theirs.fo] }) });
+        tournaments.set(c, duels);
+        byPlayer.set(id, tournaments);
+      }
+    }
+    const rows = members.map((member) => {
+      const tournaments = [...(byPlayer.get(String(member.id))?.entries() || [])];
+      return { member, tournaments, record: h2hDuelRecord(tournaments.flatMap(([, duels]) => duels)) };
+    }).sort((a, b) => b.record.wins - a.record.wins || a.member.name.localeCompare(b.member.name, "ru"));
+    if (!rows.length) return '<p class="empty">Данные об участниках пока недоступны.</p>';
+    return `<p class="lede">Дуэль — сравнение ФО двух игроков на одной доске. Считаются завершённые дуэли с ФО обоих игроков. Лига и кубок учитываются отдельно.</p>
+      <div class="h2h-cards">${rows.map(({ member, tournaments, record }) => {
+        const who = profiles.find((p) => String(p.id) === String(member.id)) || member;
+        const identity = `<span class="h2h-season-member-name">${ava(who)}<span><strong>${esc(member.name)}</strong>
+          <small>Дуэлей · ${int(record.played)}</small></span></span>`;
+        if (!record.played) return `<div class="h2h-card h2h-season-member">${identity}</div>`;
+        const avg = num(record.ownFo / record.played);
+        return `<details class="h2h-card"><summary class="h2h-season-member h2h-season-disclosure">${identity}
+          <span class="h2h-season-member-balance">${h2hBalanceBar(record)}${h2hOutcomeTally(record)}</span>
+          <span class="h2h-duel-average"><strong>${avg}</strong><small>ФО за дуэль</small></span>
+          <span class="h2h-tournament-chevron" aria-hidden="true"></span></summary>
+          <div class="h2h-member-tournaments"><p class="h2h-member-total">Всего ФО · ${int(record.ownFo)}. Счёт дуэли указан в порядке «игрок AREAL : соперник».</p>
+            ${tournaments.map(([c, duels]) => {
+            const r = h2hDuelRecord(duels);
+            return `<details class="h2h-card"><summary class="h2h-season-disclosure">
+              ${h2hLeagueLogo(c)}<span><strong>${esc(h2hTitle(c))}</strong>
+                <small>Дуэлей · ${int(r.played)} · ${int(r.ownFo)} ФО · ${num(r.ownFo / r.played)} в среднем</small></span>
+              ${h2hOutcomeTally(r)}<span class="h2h-tournament-chevron" aria-hidden="true"></span></summary>
+              <div class="h2h-season-entries">${duels.map(({ m, board, outcome }) => `
+                <button class="h2h-season-duel h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+                  <span><strong>${esc(board.theirs.name || "Игрок соперника")}</strong>
+                    <small>${esc(m.opponent.name || "Соперник")} · доска ${int(board.number)}</small>
+                    <small>${h2hDate(m.start)} · ${esc(h2hRound(m))}</small></span>
+                  <span class="h2h-season-match-score"><span class="h2h-form-chip ${outcome}" aria-label="${h2hOutcomeLabels[outcome]} ${h2hScore([board.ours.fo, board.theirs.fo])} ФО">
+                    ${h2hOutcomeMarks[outcome]} ${h2hScore([board.ours.fo, board.theirs.fo])} ФО</span></span>
+                  <span class="h2h-open-icon" aria-hidden="true">›</span></button>`).join("")}</div></details>`;
+          }).join("")}</div></details>`;
+      }).join("")}</div>`;
+  }
+
+  function h2hBalanceBar({ wins, draws, losses }) {
+    const outcomes = [["win", wins], ["draw", draws], ["loss", losses]];
+    return `<span class="h2h-season-bar" aria-hidden="true">${outcomes.filter(([, count]) => count > 0).map(([state, count]) =>
+      `<span class="${state}" style="flex-grow:${Number(count)}"></span>`).join("")}</span>`;
   }
 
   function h2hResultsBalance(record) {
     const outcomes = [["win", "Победы", record.wins], ["draw", "Ничьи", record.draws], ["loss", "Поражения", record.losses]];
     return `<div class="h2h-season-results"><strong>Сыграно матчей · ${int(record.played)}</strong>
-      <div class="h2h-season-bar" aria-hidden="true">${outcomes.filter(([, , count]) => count > 0).map(([state, , count]) =>
-        `<span class="${state}" style="flex-grow:${Number(count)}"></span>`).join("")}</div>
+      ${h2hBalanceBar(record)}
       <dl class="h2h-season-legend">${outcomes.map(([state, label, count]) =>
         `<div class="${state}"><dt>${label}</dt><dd>${int(count)}</dd></div>`).join("")}</dl>
     </div>`;
@@ -1060,8 +1142,8 @@
       for (const k of ["played", "wins", "draws", "losses", "ownFo", "oppFo", "scored"]) acc[k] += c.record[k];
       return acc;
     }, { played: 0, wins: 0, draws: 0, losses: 0, ownFo: 0, oppFo: 0, scored: 0 });
-    const members = data.members.map((p) => [p, selected === "all" ? p.record : p.byLeague[selected]])
-      .sort((a, b) => (b[1]?.wins || 0) - (a[1]?.wins || 0) || a[0].name.localeCompare(b[0].name, "ru"));
+    const results = competitions.flatMap((c) => c.matches.filter((m) => m.finished).map((m) => ({ c, m })))
+      .sort((a, b) => (Date.parse(b.m.start) || 0) - (Date.parse(a.m.start) || 0));
     return `<div class="h2h-season-summary">
       ${h2hResultsBalance(overall)}
       <dl class="h2h-season-points">
@@ -1069,11 +1151,8 @@
         <div><dt>ФО за матч</dt><dd>${num(overall.scored ? overall.ownFo / overall.scored : null)}</dd></div>
       </dl></div>
       <section><h2>Турниры</h2><div class="h2h-cards">${competitions.map((c) => h2hTournament(c, data.logos)).join("")}</div></section>
-      <section><h2>Участники</h2><p class="lede">Дуэли по доскам. Если лига и кубок идут одновременно, каждый матч учитывается отдельно.</p>
-        <div class="table-wrap"><table><thead><tr><th>Игрок AREAL</th><th class="num">Дуэли</th><th class="num">В–Н–П</th><th class="num">ФО</th><th class="num">ФО / дуэль</th></tr></thead>
-        <tbody>${members.map(([p, r]) => `<tr><td><span class="h2h-person">${ava(profiles.find((x) => String(x.id) === p.id) || p)}${esc(p.name)}</span></td>
-          <td class="num">${int(r?.played || 0)}</td><td class="num">${r ? h2hSummary(r) : "—"}</td><td class="num">${int(r?.ownFo)}</td><td class="num">${num(r?.avgFo)}</td></tr>`).join("")}</tbody></table></div></section>
-      <section><h2>Результаты по турам</h2>${competitions.map((c) => `<details class="h2h-competition"><summary>${esc(h2hTitle(c))} · ${h2hSummary(c.record)}</summary>${h2hHistory(c, data.logos) || '<p class="empty">Сыгранных матчей пока нет.</p>'}</details>`).join("")}</section>`;
+      <section id="h2h-season-members"><h2>Участники</h2>${h2hSeasonMembers(results, data.members, profiles)}</section>
+      <section id="h2h-season-results"><h2>Результаты по турам</h2>${h2hSeasonResults(results, competitions, data.logos)}</section>`;
   }
 
   function h2hAssessment(m, detailed = false) {
