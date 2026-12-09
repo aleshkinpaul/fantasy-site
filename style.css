@@ -491,10 +491,6 @@ td.score .sub { font-size: 11.5px; }
 .h2h-filters { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
 .h2h-filters a { text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; color: var(--muted); font-size: 13px; }
 .h2h-filters a:hover, .h2h-filters a[aria-current="page"] { color: var(--pitch); background: var(--pitch-soft); border-color: var(--pitch); }
-.h2h-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--line); }
-.h2h-stats > div { background: var(--paper); padding: 12px 15px; }
-.h2h-stats span { display: block; color: var(--muted); font-size: 12px; }
-.h2h-stats strong { display: block; font-size: clamp(20px, 3.5vw, 32px); line-height: 1.25; }
 .h2h-season-summary {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px;
   padding: clamp(14px, 3vw, 22px); border: 1px solid var(--line); border-radius: 13px; background: var(--paper);
@@ -573,7 +569,6 @@ td.score .sub { font-size: 11.5px; }
 .h2h-form-chip.loss { background: var(--red-soft); color: var(--ink); }
 .h2h-outcome-mark { min-width: 20px; padding: 2px 5px; text-align: center; text-decoration: none; }
 span.h2h-outcome-tally { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
-.h2h-stats .h2h-outcome-tally { margin-top: 3px; }
 .h2h-card-next { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 9px; }
 .h2h-card-next strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .h2h-card-details { display: flex; flex-wrap: wrap; gap: 0 13px; margin-top: 9px; }
@@ -740,25 +735,39 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
 .h2h-past-score strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 .h2h-past-meetings .h2h-match-meta { margin: 4px 0; }
 .h2h-past-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
-.h2h-opponent-search { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+.h2h-opponent-search { display: grid; max-width: 24rem; gap: 6px; margin-bottom: 18px; font-size: 13px; color: var(--muted); }
 .h2h-opponent-search input {
-  max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px;
-  color: var(--ink); background: var(--paper); font: inherit;
+  min-width: 0; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--ink); background: var(--paper); font: inherit; font-size: 16px;
 }
-.h2h-opponent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 8px; }
+.h2h-opponents-upcoming, .h2h-opponent-directory { margin-top: 18px; }
+.h2h-opponent-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .h2h-opponent-cards a {
-  display: flex; align-items: center; gap: 9px; border: 1px solid var(--line);
-  border-radius: 9px; background: var(--paper); padding: 9px; text-decoration: none; overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: 10px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--paper); padding: 9px 10px; text-decoration: none; overflow-wrap: anywhere;
 }
 .h2h-opponent-cards a[hidden] { display: none; }
-.h2h-opponent-cards a:hover { border-color: var(--pitch); }
+.h2h-opponents-upcoming .h2h-opponent-cards a { background: var(--pitch-soft); }
+.h2h-opponent-cards a:hover, .h2h-opponent-cards a:focus-visible { border-color: var(--pitch); }
 .h2h-opponent-cards small { color: var(--muted); display: block; }
+.h2h-opponent-directory .h2h-opponent-cards { gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.h2h-opponent-directory .h2h-opponent-cards:empty, .h2h-opponent-directory .h2h-opponent-cards:not(:has(a:not([hidden]))) { display: none; }
+.h2h-opponent-directory .h2h-opponent-cards a { border: 0; border-radius: 0; box-shadow: inset 0 -1px var(--line); }
+.h2h-opponent-directory .h2h-opponent-cards a:hover, .h2h-opponent-directory .h2h-opponent-cards a:focus-visible { background: var(--pitch-soft); }
+.h2h-opponent-directory .h2h-opponent-cards a:focus-visible { outline-offset: -2px; }
 .h2h-opponent-heading { display: flex; align-items: center; gap: 9px; margin: 10px 0; }
+.h2h-opponent-heading h2 { overflow-wrap: anywhere; }
 .h2h-opponent-heading .h2h-crest { width: 42px; height: 42px; }
+.h2h-opponent-breakdown { margin-top: 10px; }
+.h2h-opponent-breakdown summary { cursor: pointer; color: var(--pitch); padding-block: 8px; }
+.h2h-opponent-match { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.h2h-opponent-match small { display: block; }
+.h2h-opponent-history .h2h-history-match { flex-wrap: nowrap; padding-block: 8px; }
+.h2h-opponent-history .h2h-history-result { flex: none; }
 @media (max-width: 610px) {
   .areal-tabs { gap: 3px; flex-wrap: wrap; }
   .areal-tabs a { font-size: 13px; padding-inline: 8px; }
-  .h2h-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .h2h-opponent-cards { grid-template-columns: minmax(0, 1fr); }
   .h2h-side .h2h-crest { width: 37px; height: 37px; }
   .h2h-match-top { padding-inline: 12px; }
   .h2h-match-content { padding-inline: 12px; }

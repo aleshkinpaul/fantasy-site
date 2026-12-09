@@ -1045,6 +1045,16 @@
     }).join("");
   }
 
+  function h2hResultsBalance(record) {
+    const outcomes = [["win", "Победы", record.wins], ["draw", "Ничьи", record.draws], ["loss", "Поражения", record.losses]];
+    return `<div class="h2h-season-results"><strong>Сыграно матчей · ${int(record.played)}</strong>
+      <div class="h2h-season-bar" aria-hidden="true">${outcomes.filter(([, , count]) => count > 0).map(([state, , count]) =>
+        `<span class="${state}" style="flex-grow:${Number(count)}"></span>`).join("")}</div>
+      <dl class="h2h-season-legend">${outcomes.map(([state, label, count]) =>
+        `<div class="${state}"><dt>${label}</dt><dd>${int(count)}</dd></div>`).join("")}</dl>
+    </div>`;
+  }
+
   function h2hSeason(data, selected, competitions, profiles) {
     const overall = selected === "all" ? data.record : competitions.reduce((acc, c) => {
       for (const k of ["played", "wins", "draws", "losses", "ownFo", "oppFo", "scored"]) acc[k] += c.record[k];
@@ -1052,14 +1062,8 @@
     }, { played: 0, wins: 0, draws: 0, losses: 0, ownFo: 0, oppFo: 0, scored: 0 });
     const members = data.members.map((p) => [p, selected === "all" ? p.record : p.byLeague[selected]])
       .sort((a, b) => (b[1]?.wins || 0) - (a[1]?.wins || 0) || a[0].name.localeCompare(b[0].name, "ru"));
-    const outcomes = [["win", "Победы", overall.wins], ["draw", "Ничьи", overall.draws], ["loss", "Поражения", overall.losses]];
     return `<div class="h2h-season-summary">
-      <div class="h2h-season-results"><strong>Сыграно матчей · ${int(overall.played)}</strong>
-        <div class="h2h-season-bar" aria-hidden="true">${outcomes.filter(([, , count]) => count > 0).map(([state, , count]) =>
-          `<span class="${state}" style="flex-grow:${Number(count)}"></span>`).join("")}</div>
-        <dl class="h2h-season-legend">${outcomes.map(([state, label, count]) =>
-          `<div class="${state}"><dt>${label}</dt><dd>${int(count)}</dd></div>`).join("")}</dl>
-      </div>
+      ${h2hResultsBalance(overall)}
       <dl class="h2h-season-points">
         <div><dt>Разница ФО</dt><dd>${overall.scored ? (overall.ownFo >= overall.oppFo ? "+" : "") + int(overall.ownFo - overall.oppFo) : "—"}</dd></div>
         <div><dt>ФО за матч</dt><dd>${num(overall.scored ? overall.ownFo / overall.scored : null)}</dd></div>
@@ -1193,6 +1197,7 @@
 
   function h2hOpponentStats(meetings) {
     const overall = h2hMeetingsRecord(meetings);
+    if (!overall.played) return '<p class="empty">Сыгранных встреч в этом сезоне пока нет.</p>';
     const byCompetition = new Map();
     for (const row of meetings) {
       if (row.match.finished) {
@@ -1205,16 +1210,17 @@
       return `<tr><th scope="row">${esc(title)}</th><td class="num">${int(r.played)}</td><td class="num">${h2hOutcomeTally(r)}</td>
         <td class="num">${r.scored ? h2hScore([r.ownFo, r.oppFo]) : "—"}</td></tr>`;
     };
-    return `<div class="h2h-stats">
-      <div><span>Матчей</span><strong>${int(overall.played)}</strong></div>
-      <div><span>Баланс</span>${h2hOutcomeTally(overall)}</div>
-      <div><span>ФО за матч</span><strong>${num(overall.scored ? overall.ownFo / overall.scored : null)}</strong></div>
-      <div><span>Разница ФО</span><strong>${overall.scored ? (overall.ownFo > overall.oppFo ? "+" : "") + int(overall.ownFo - overall.oppFo) : "—"}</strong></div></div>
-      ${overall.played ? `<section><h2>Разбивка встреч</h2><div class="table-wrap"><table>
+    return `<div class="h2h-season-summary">
+      ${h2hResultsBalance(overall)}
+      <dl class="h2h-season-points">
+        <div><dt>Разница ФО</dt><dd>${overall.scored ? (overall.ownFo > overall.oppFo ? "+" : "") + int(overall.ownFo - overall.oppFo) : "—"}</dd></div>
+        <div><dt>ФО AREAL за матч</dt><dd>${num(overall.scored ? overall.ownFo / overall.scored : null)}</dd></div>
+      </dl></div>
+      <details class="h2h-opponent-breakdown"><summary>Статистика по турнирам и полю</summary><div class="table-wrap"><table>
         <thead><tr><th>Турнир / поле</th><th class="num">Матчи</th><th class="num">Баланс</th><th class="num">ФО AREAL : соперник</th></tr></thead><tbody>
         ${[...byCompetition.values()].map((rows) => statsRow(h2hTitle(rows[0].competition), rows)).join("")}
         ${statsRow("Дома", meetings.filter(({ match }) => match.home))}
-        ${statsRow("В гостях", meetings.filter(({ match }) => !match.home))}</tbody></table></div></section>` : ""}`;
+        ${statsRow("В гостях", meetings.filter(({ match }) => !match.home))}</tbody></table></div></details>`;
   }
 
   function h2hOpponentPage(data, route) {
@@ -1237,13 +1243,28 @@
       .some(({ match }) => h2hOpponentKey(match.opponent, data) === route.opponent) ? route.opponent : "")}"${s === year ? ' aria-current="page"' : ""}>
       ${esc(data.history[s]?.title || data.title)}</a>`).join("")}</nav>`;
     if (!selected) {
-      const rows = [...clubs].map(([key, club]) => ({ key, ...club, record: h2hMeetingsRecord(club.meetings) }))
-        .sort((a, b) => b.record.played - a.record.played || a.team.name.localeCompare(b.team.name, "ru"));
+      const rows = [...clubs].map(([key, club]) => ({
+        key, ...club, record: h2hMeetingsRecord(club.meetings),
+        next: club.meetings.find(({ match }) => !match.finished && match.start && h2hStatus(match).type !== "pending"),
+      })).sort((a, b) => a.team.name.localeCompare(b.team.name, "ru"));
+      const upcoming = rows.filter((entry) => entry.next)
+        .sort((a, b) => Date.parse(a.next.match.start) - Date.parse(b.next.match.start)).slice(0, 3);
+      const featured = upcoming.length ? `<section class="h2h-opponents-upcoming" id="h2h-opponents-upcoming">
+        <h2>Ближайшие соперники</h2><div class="h2h-opponent-cards">${upcoming.map(({ team, key, next }) =>
+          `<a href="${opponentRoute(year, key)}">${h2hCrest(team, data.logos)}
+            <span><strong>${esc(team.name)}</strong><small>${fmt(next.match.start, { day: "numeric", month: "short" })} · ${esc(h2hTitle(next.competition))}</small></span>
+            <span class="h2h-open-icon" aria-hidden="true">›</span></a>`).join("")}</div></section>` : "";
       return `${selectors}<label class="h2h-opponent-search">Поиск по названию <input type="search" id="h2h-opponent-search" autocomplete="off"></label>
-        <div class="h2h-opponent-cards">${rows.map(({ key, team, record }) => `<a href="${opponentRoute(year, key)}" data-opponent-name="${esc(team.name.toLocaleLowerCase("ru"))}">
-          ${h2hCrest(team, data.logos)}<span><strong>${esc(team.name)}</strong>
-          <small>${record.played ? `${int(record.played)} матч. ${h2hOutcomeTally(record)}` : "Первая встреча впереди"}</small></span>
-          <span class="h2h-open-icon" aria-hidden="true">›</span></a>`).join("")}</div><p class="empty" id="h2h-opponent-empty" ${rows.length ? "hidden" : ""}>Соперники не найдены.</p>`;
+        ${featured}<section class="h2h-opponent-directory"><h2>Все соперники</h2>
+        <div class="h2h-opponent-cards">${rows.map(({ key, team, record, meetings }) => {
+          const scored = meetings.filter(({ match }) => match.finished && match.score.every((v) => v != null));
+          const last = scored.at(-1)?.match;
+          const detail = record.played > 1 ? `${int(record.played)} матч. ${h2hOutcomeTally(record)}`
+            : last ? `${h2hOutcomeLabels[h2hOutcome(last)]} ${h2hScore(last.score)}` : "Нет сыгранных встреч";
+          return `<a href="${opponentRoute(year, key)}" data-opponent-name="${esc(team.name.toLocaleLowerCase("ru"))}">
+            ${h2hCrest(team, data.logos)}<span><strong>${esc(team.name)}</strong><small>${detail}</small></span>
+            <span class="h2h-open-icon" aria-hidden="true">›</span></a>`;
+        }).join("")}</div><p class="empty" id="h2h-opponent-empty" role="status" ${rows.length ? "hidden" : ""}>Соперники не найдены.</p></section>`;
     }
     const team = selected.team;
     const todo = selected.meetings.filter(({ match }) => !match.finished);
@@ -1251,7 +1272,8 @@
     const row = ({ competition: c, match: m }) => {
       const score = m.finished ? h2hScore(m.score) : "›";
       return `<button class="h2h-history-match h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
-        <strong>${h2hDate(m.start)}</strong><small>${esc(h2hTitle(c))} · ${m.home ? "дома" : "в гостях"}</small>
+        <span class="h2h-opponent-match">${h2hLeagueLogo(c)}<span><strong>${h2hDate(m.start)}</strong>
+        <small>${esc(h2hTitle(c))} · ${m.home ? "дома" : "в гостях"}</small></span></span>
         <span class="h2h-history-result">${m.finished && score !== "—" ? h2hOutcomeChip(h2hOutcome(m)) : ""}
         <span class="h2h-open-icon">${score}</span></span></button>`;
     };
@@ -1259,8 +1281,8 @@
     return `${selectors}<div class="h2h-section-head"><a href="${opponentRoute(year)}">← Все соперники</a>${source}</div>
       <div class="h2h-opponent-heading">${h2hCrest(team, data.logos)}<h2>${esc(team.name)}</h2></div>
       ${h2hOpponentStats(selected.meetings)}
-      ${todo.length ? `<section><h2>Ближайшие встречи</h2>${todo.map(row).join("")}</section>` : ""}
-      ${played.length ? `<section><h2>Сыгранные матчи</h2><p class="lede">Счёт в порядке AREAL : соперник.</p>${played.map(row).join("")}</section>` : ""}`;
+      ${todo.length ? `<section class="h2h-opponent-history"><h2>Ближайшие встречи</h2>${todo.map(row).join("")}</section>` : ""}
+      ${played.length ? `<section class="h2h-opponent-history"><h2>Сыгранные матчи</h2><p class="lede">Счёт указан в порядке «AREAL : соперник».</p>${played.map(row).join("")}</section>` : ""}`;
   }
 
   async function franchisePage(ov, route) {
@@ -1291,9 +1313,11 @@
     if (app.querySelector("#h2h-match-dialog")) bindH2hMatchDialog(competitions, data, ov.profiles);
     const search = app.querySelector("#h2h-opponent-search");
     if (search) search.addEventListener("input", () => {
-      const query = search.value.trim().toLocaleLowerCase("ru");
+      const query = search.value.trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
       const rows = [...app.querySelectorAll("[data-opponent-name]")];
-      rows.forEach((row) => { row.hidden = !row.dataset.opponentName.includes(query); });
+      rows.forEach((row) => { row.hidden = !row.dataset.opponentName.replace(/ё/g, "е").includes(query); });
+      const upcoming = app.querySelector("#h2h-opponents-upcoming");
+      if (upcoming) upcoming.hidden = Boolean(query);
       app.querySelector("#h2h-opponent-empty").hidden = rows.some((row) => !row.hidden);
     });
   }
