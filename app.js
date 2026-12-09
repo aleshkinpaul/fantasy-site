@@ -27,7 +27,8 @@
   let PROFILE = null; // объект профиля из overview.profiles
   const ava = (p, cls = "ava") => (p?.avatar ? `<img class="${cls}" src="${esc(p.avatar)}" alt="">` : `<span class="${cls} ava-empty">${esc((p?.name || "?")[0])}</span>`);
   function pickProfile(ov) {
-    const saved = store.get();
+    const requested = new URLSearchParams(location.search).get("profile");
+    const saved = ov.profiles.some(p => p.id === requested) ? requested : store.get();
     PROFILE = ov.profiles.find((p) => p.id === saved) || ov.profiles.find((p) => p.main) || ov.profiles[0] || null;
     if (ov.profiles.length < 2) return;
     whoWrap.hidden = false;
