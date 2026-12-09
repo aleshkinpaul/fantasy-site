@@ -495,39 +495,78 @@ td.score .sub { font-size: 11.5px; }
 .h2h-stats > div { background: var(--paper); padding: 12px 15px; }
 .h2h-stats span { display: block; color: var(--muted); font-size: 12px; }
 .h2h-stats strong { display: block; font-size: clamp(20px, 3.5vw, 32px); line-height: 1.25; }
-.h2h-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; margin-top: 13px; }
-.h2h-card {
-  --mark: var(--pitch); min-width: 0; border: 1px solid var(--line); border-top: 3px solid var(--mark);
-  border-radius: 13px; background: var(--paper); padding: 15px; box-shadow: var(--shadow);
+.h2h-season-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px;
+  padding: clamp(14px, 3vw, 22px); border: 1px solid var(--line); border-radius: 13px; background: var(--paper);
 }
-.h2h-card[data-league="spain"] { --mark: #c78841; }
-.h2h-card[data-league="england"] { --mark: #9476ba; }
-.h2h-card[data-league="champions-league"] { --mark: #658dc2; }
-.h2h-card-top, .h2h-card-next { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.h2h-card-top { justify-content: space-between; align-items: start; }
-.h2h-card-top h3 { font-weight: 800; font-size: 17px; }
-.h2h-card-top small, .h2h-card-next small, .h2h-card-form small, .h2h-stage-label, .h2h-meter-label { color: var(--muted); font-size: 12px; }
-.h2h-card-top small, .h2h-card-next small { display: block; }
-.h2h-stage-label { min-height: 1.5em; margin-top: 5px; }
-.h2h-card-metrics { display: grid; grid-template-columns: 1fr .85fr 1.15fr; gap: 8px; margin: 12px 0 7px; }
+.h2h-season-bar {
+  display: flex; height: 9px; gap: 3px; margin-block: 10px 8px; overflow: hidden;
+  border-radius: 6px; background: var(--line);
+}
+.h2h-season-bar span { flex-basis: 0; }
+.h2h-season-summary .win { --outcome: var(--pitch); }
+.h2h-season-summary .draw { --outcome: var(--yellow); }
+.h2h-season-summary .loss { --outcome: var(--red); }
+.h2h-season-bar span, .h2h-season-legend div::before { background: var(--outcome); }
+.h2h-season-legend, .h2h-season-points { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
+.h2h-season-legend div { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.h2h-season-legend div::before { content: ""; width: 7px; height: 7px; border-radius: 2px; }
+.h2h-season-summary dt { color: var(--muted); font-size: 12px; }
+.h2h-season-summary dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.h2h-season-points { gap: 8px 26px; padding-inline-start: 20px; border-inline-start: 1px solid var(--line); }
+.h2h-season-points dd { font-size: clamp(19px, 3vw, 26px); }
+
+.h2h-cards { border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
+.h2h-card + .h2h-card { border-top: 1px solid var(--line); }
+.h2h-tournament-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 12rem) 10px;
+  align-items: center; gap: 8px 16px; padding: 12px 16px; cursor: pointer; list-style: none;
+}
+.h2h-tournament-row::-webkit-details-marker { display: none; }
+.h2h-tournament-row:hover, .h2h-tournament-row:focus-visible { background: var(--pitch-soft); }
+.h2h-tournament-row:focus-visible { outline-offset: -2px; }
+.h2h-tournament-row small { display: block; color: var(--muted); font-size: 12px; }
+.h2h-tournament-name, .h2h-goal { min-width: 0; overflow-wrap: anywhere; }
+.h2h-tournament-name { display: flex; align-items: center; gap: 10px; }
+.h2h-league-logo {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; border-radius: 7px; background: #f3f5f1;
+}
+.h2h-league-logo img { object-fit: contain; }
+.h2h-league-cup {
+  position: absolute; inset: auto -3px -3px auto; width: 17px; height: 17px;
+  border: 1px solid var(--paper); border-radius: 5px; background: var(--pitch-soft); color: var(--ink);
+}
+.h2h-goal strong { font-size: 13px; }
+.h2h-goal.eliminated strong { color: var(--red); }
+.h2h-tournament-form > span { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.h2h-tournament-chevron {
+  width: 8px; height: 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.h2h-card[open] .h2h-tournament-chevron { transform: rotate(225deg); }
+.h2h-tournament-details { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.h2h-card-next { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.h2h-card-next small, .h2h-stage-label, .h2h-meter-label { color: var(--muted); font-size: 12px; }
+.h2h-card-next small { display: block; }
+.h2h-card-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 7px; }
 .h2h-card-metrics dt { color: var(--muted); font-size: 11px; }
-.h2h-card-metrics dd { margin: 1px 0 0; font-size: 24px; font-weight: 800; line-height: 1.1; }
+.h2h-card-metrics dd { margin: 1px 0 0; font-size: 22px; font-weight: 800; line-height: 1.1; }
 .h2h-card-metrics dd span { color: var(--muted); font-size: 13px; font-weight: 600; }
-.h2h-card progress { display: block; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 99px; overflow: hidden; background: var(--line); color: var(--mark); }
-.h2h-card progress::-webkit-progress-bar { background: var(--line); }
-.h2h-card progress::-webkit-progress-value { background: var(--mark); }
-.h2h-card progress::-moz-progress-bar { background: var(--mark); }
+.h2h-card progress { display: block; width: 100%; height: 6px; accent-color: var(--pitch); }
 .h2h-meter-label { margin-top: 3px; }
-.h2h-goal { margin-top: 10px; padding: 8px 10px; background: var(--pitch-soft); border-radius: 8px; }
-.h2h-goal.eliminated { background: var(--red-soft); }
 .h2h-cup-status { color: var(--ink); }
-.h2h-goal small, .h2h-goal strong { display: block; }
-.h2h-goal small { color: var(--muted); }
-.h2h-goal p { color: var(--muted); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
-.h2h-card-form { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; margin-top: 13px; }
-.h2h-card-form > div { display: flex; gap: 4px; }
-.h2h-card-fo { color: var(--muted); font-size: 11px; margin-top: 5px; }
+.h2h-card-fo { color: var(--muted); font-size: 12px; margin-top: 5px; }
 .h2h-card-fo b { color: var(--ink); }
+@media (max-width: 680px) {
+  .h2h-season-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .h2h-season-points { padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); }
+  .h2h-tournament-row { grid-template-columns: minmax(0, 1fr) 10px; padding-inline: 12px; }
+  .h2h-tournament-row > :not(.h2h-tournament-chevron) { grid-column: 1; }
+  .h2h-tournament-chevron { grid-area: 1 / 2; }
+  .h2h-tournament-form { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .h2h-tournament-form > span { margin-top: 0; }
+}
 .h2h-form-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 6px; border-radius: 5px; white-space: nowrap; }
 .h2h-form-chip.win { background: var(--pitch-soft); color: var(--pitch); }
 .h2h-form-chip.draw { background: var(--yellow-soft); color: var(--ink); }

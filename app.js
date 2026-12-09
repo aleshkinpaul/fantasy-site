@@ -985,10 +985,9 @@
       }
     }
     if (goal.fixedPlace) detail = `${int(goal.fixedPlace)}-е место уже обеспечено. ${detail}`;
-    return `<div class="h2h-goal${eliminated ? " eliminated" : ""}">
-      <small>${eliminated || series?.result === "advanced" ? "Итог серии" : "Цель"}</small>
+    return `<span class="h2h-goal${eliminated ? " eliminated" : ""}">
       <strong>${esc(goal.label)}${eliminated && series.stage ? " · " + esc(h2hStage(series.stage)) : ""}</strong>
-      ${detail ? `<p>${esc(detail)}</p>` : ""}</div>`;
+      ${detail ? `<small>${esc(detail)}</small>` : ""}</span>`;
   }
 
   function h2hTournament(c, logos) {
@@ -1005,23 +1004,33 @@
     const status = next && h2hStatus(next);
     const stage = c.kind === "league" && new Set(c.matches.map((m) => m.stageId)).size > 1
       ? `Этап ${p.stageId} · ${h2hStage(p.stage)}` : h2hStage(p.stage);
-    return `<article class="h2h-card" data-league="${esc(c.league)}">
-      <div class="h2h-card-top"><div><small>${esc(LG_ABBR[c.league] || c.country)}</small>
-        <h3>${esc(h2hTitle(c))}</h3></div>${h2hCrest({ name: "AREAL FFC" }, logos, true)}</div>
-      ${stage ? `<p class="h2h-stage-label">${esc(stage)}${c.captain ? " · капитан " + esc(c.captain) : ""}</p>` : ""}
+    const position = c.kind === "cup" ? stage : s ? `${int(s.own.place)}-е место из ${int(s.size)}` : stage;
+    const logo = Object.hasOwn(LG_ABBR, c.league) ? `<span class="h2h-league-logo" aria-hidden="true">
+      <img src="league-logos/${c.league}.png" width="24" height="24" alt="">
+      ${c.kind === "cup" ? `<svg class="h2h-league-cup" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 3h6v4a3 3 0 0 1-6 0ZM5 4H2.5v1.5A2.5 2.5 0 0 0 5 8m6-4h2.5v1.5A2.5 2.5 0 0 1 11 8m-3 2v3m-2.5 0h5"/>
+      </svg>` : ""}</span>` : "";
+    return `<details class="h2h-card">
+      <summary class="h2h-tournament-row">
+        <span class="h2h-tournament-name">${logo}<span><strong>${esc(h2hTitle(c))}</strong><small>${esc(position || "Место уточняется")}</small></span></span>
+        ${h2hGoal(p.goal)}
+        <span class="h2h-tournament-form"><small>Последние матчи</small><span>${form || "—"}</span></span>
+        <span class="h2h-tournament-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="h2h-tournament-details">
+      ${stage || c.captain ? `<p class="h2h-stage-label">${[stage, c.captain && "Капитан " + c.captain].filter(Boolean).map(esc).join(" · ")}</p>` : ""}
       <dl class="h2h-card-metrics"><div><dt>Место${c.kind === "cup" ? " на этапе" : ""}</dt><dd>${top}</dd></div>
         <div><dt>Очки${c.kind === "cup" ? " этапа" : ""}</dt><dd>${int(s?.own.points)}</dd></div>
         <div><dt>Матчей осталось</dt><dd>${int(p.remaining)}</dd></div></dl>
       ${c.matches.length ? `<progress value="${played.length}" max="${c.matches.length}" aria-label="Сыграно матчей"></progress>
         <p class="h2h-meter-label">${int(played.length)} из ${int(c.matches.length)} матчей по расписанию${p.stageRemaining < p.remaining ? ` · на этапе осталось ${int(p.stageRemaining)}` : ""}</p>` : ""}
-      ${h2hGoal(p.goal)}
-      ${form ? `<div class="h2h-card-form"><small>Последние матчи</small><div>${form}</div></div>` : ""}
       ${c.record.scored ? `<p class="h2h-card-fo">ФО сезона <b>${h2hScore([c.record.ownFo, c.record.oppFo])}</b> · ${num(c.record.avgFo)} за матч</p>` : ""}
       ${next ? `<button class="h2h-card-next h2h-match-trigger" ${h2hMatchTrigger(c, next)}>${h2hCrest(next.opponent, logos)}<span>
         <small>${h2hCupStatus(next) || (status.type === "scheduled" ? "Следующий матч" : status.text)} · ${fmt(next.start, { day: "numeric", month: "short" })}</small>
         <strong>${esc(next.opponent.name || "Соперник уточняется")}</strong></span><span class="h2h-open-icon" aria-hidden="true">›</span></button>` : ""}
       <div class="h2h-card-details">${h2hStanding(c, logos)}</div>
-    </article>`;
+      </div>
+    </details>`;
   }
 
   function h2hHistory(c, logos) {
@@ -1039,10 +1048,18 @@
     }, { played: 0, wins: 0, draws: 0, losses: 0, ownFo: 0, oppFo: 0, scored: 0 });
     const members = data.members.map((p) => [p, selected === "all" ? p.record : p.byLeague[selected]])
       .sort((a, b) => (b[1]?.wins || 0) - (a[1]?.wins || 0) || a[0].name.localeCompare(b[0].name, "ru"));
-    return `<div class="h2h-stats">
-      <div><span>Сыграно</span><strong>${int(overall.played)}</strong></div><div><span>Победы · ничьи · поражения</span><strong>${h2hSummary(overall)}</strong></div>
-      <div><span>ФО за матч</span><strong>${num(overall.scored ? overall.ownFo / overall.scored : null)}</strong></div>
-      <div><span>Разница ФО</span><strong>${overall.scored ? (overall.ownFo >= overall.oppFo ? "+" : "") + int(overall.ownFo - overall.oppFo) : "—"}</strong></div></div>
+    const outcomes = [["win", "Победы", overall.wins], ["draw", "Ничьи", overall.draws], ["loss", "Поражения", overall.losses]];
+    return `<div class="h2h-season-summary">
+      <div class="h2h-season-results"><strong>Сыграно матчей · ${int(overall.played)}</strong>
+        <div class="h2h-season-bar" aria-hidden="true">${outcomes.filter(([, , count]) => count > 0).map(([state, , count]) =>
+          `<span class="${state}" style="flex-grow:${Number(count)}"></span>`).join("")}</div>
+        <dl class="h2h-season-legend">${outcomes.map(([state, label, count]) =>
+          `<div class="${state}"><dt>${label}</dt><dd>${int(count)}</dd></div>`).join("")}</dl>
+      </div>
+      <dl class="h2h-season-points">
+        <div><dt>Разница ФО</dt><dd>${overall.scored ? (overall.ownFo >= overall.oppFo ? "+" : "") + int(overall.ownFo - overall.oppFo) : "—"}</dd></div>
+        <div><dt>ФО за матч</dt><dd>${num(overall.scored ? overall.ownFo / overall.scored : null)}</dd></div>
+      </dl></div>
       <section><h2>Турниры</h2><div class="h2h-cards">${competitions.map((c) => h2hTournament(c, data.logos)).join("")}</div></section>
       <section><h2>Участники</h2><p class="lede">Дуэли по доскам. Если лига и кубок идут одновременно, каждый матч учитывается отдельно.</p>
         <div class="table-wrap"><table><thead><tr><th>Игрок AREAL</th><th class="num">Дуэли</th><th class="num">В–Н–П</th><th class="num">ФО</th><th class="num">ФО / дуэль</th></tr></thead>
