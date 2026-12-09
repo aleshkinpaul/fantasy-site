@@ -121,7 +121,7 @@
     if (p[0] === "me") return { page: "home" };
     if (p[0] === "franchise" || p[0] === "areal") {
       if (p[1] === "opponents") return { page: "areal", tab: "opponents", season: p[2], opponent: p[3] };
-      const tab = p[1] === "matches" || p[1] === "analytics" ? p[1] : p[1] === "season" || p[0] === "franchise" ? "season" : "overview";
+      const tab = ["matches", "analytics", "hall-of-fame"].includes(p[1]) ? p[1] : p[1] === "season" || p[0] === "franchise" ? "season" : "overview";
       return { page: "areal", tab, league: p[2] || "all", view: p[3], season: p[4] };
     }
     if (p[0] === "rules") return { page: "rules", tab: p[1] === "method" ? "method" : "rules" };
@@ -204,7 +204,7 @@
   function arealTabs(tab, league) {
     return `<nav class="tabs areal-tabs" aria-label="Разделы AREAL">${[
       ["overview", "Рейтинг"], ["season", "Сезон франшизы"], ["matches", "Ближайшие матчи"], ["opponents", "Соперники"],
-      ["analytics", "Аналитика"],
+      ["analytics", "Аналитика"], ["hall-of-fame", "Зал славы"],
     ].map(([id, label]) => `<a href="${id === "opponents" ? opponentRoute() : arealRoute(id, league)}"${id === tab ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
   }
 
@@ -1657,6 +1657,98 @@
     update();
   }
 
+  function h2hHallRecords(data, profiles) {
+    const active = new Map(profiles.map((profile) => [String(profile.id), profile]));
+    const games = [...new Set([data.season, ...Object.keys(data.history)])].filter(Boolean)
+      .flatMap((year) => h2hSeasonMeetings(data, year).map((entry) => ({ ...entry, year })))
+      .sort((a, b) => (Date.parse(a.match.start) || 0) - (Date.parse(b.match.start) || 0));
+    const players = new Map();
+    const empty = () => ({ matches: 0, wins: 0, draws: 0, losses: 0, unknown: 0 });
+    const outcomeKeys = { win: "wins", draw: "draws", loss: "losses" };
+    for (const { competition, match, year } of games) {
+      if (!match.finished) continue;
+      const boardByPlayer = new Map();
+      for (const board of match.boards || []) {
+        const id = board.ours?.id && String(board.ours.id);
+        if (!id) continue;
+        // An ambiguous protocol still proves participation, but cannot award a second result.
+        boardByPlayer.set(id, boardByPlayer.has(id) ? null : board);
+      }
+      for (const [id, board] of boardByPlayer) {
+        const player = players.get(id) || { id, ...empty(), seasons: new Map(), cupWins: 0, closeWins: 0, bestFo: null };
+        player.name = active.get(id)?.name || board?.ours.name || player.name || id;
+        player.matches++;
+        const season = player.seasons.get(year) || empty();
+        season.matches++;
+        const delta = h2hDelta([board?.ours.fo, board?.theirs?.fo]);
+        const result = delta == null ? "unknown" : outcomeKeys[h2hOutcome({ score: [board.ours.fo, board.theirs.fo] })];
+        player[result]++;
+        season[result]++;
+        if (result === "wins" && competition.kind === "cup") player.cupWins++;
+        if (result === "wins" && delta <= 3) player.closeWins++;
+        if (Number.isFinite(board?.ours.fo)) player.bestFo = Math.max(player.bestFo ?? -Infinity, board.ours.fo);
+        player.seasons.set(year, season);
+        players.set(id, player);
+      }
+    }
+    const compare = (a, b) => b.wins - a.wins || b.draws - a.draws || b.matches - a.matches;
+    const rows = [...players.values()].sort((a, b) => compare(a, b) || a.name.localeCompare(b.name, "ru"));
+    let rank = 0;
+    rows.forEach((row, i) => {
+      if (!i || compare(rows[i - 1], row)) rank = i + 1;
+      row.rank = rank;
+    });
+    return { rows, active, seasons: new Set(rows.flatMap((row) => [...row.seasons.keys()])).size,
+      games: games.filter(({ match }) => match.finished).length };
+  }
+
+  function h2hHallOfFame(data, profiles) {
+    const { rows, active, seasons, games } = h2hHallRecords(data, profiles);
+    if (!rows.length) return '<p class="empty">В архиве пока нет протоколов с данными об участниках AREAL.</p>';
+    const appearances = (p) => p.matches - p.unknown;
+    const nominations = [
+      ["Ветеран AREAL", "Матчей за команду", (p) => p.matches, int,
+        "M8 3h8l-1 6h-6L8 3ZM12 10a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3v4"],
+      ["Лучшая доля побед", "Среди игроков с 10 дуэлями и более", (p) => appearances(p) >= 10 ? p.wins / appearances(p) : null, pct,
+        "M12 3a9 9 0 1 0 9 9m-9-5a5 5 0 1 0 5 5m-5 0 9-9m-4 0h4v4"],
+      ["Кубковый боец", "Побед на досках в кубках", (p) => p.cupWins || null, int,
+        "M7 4h10v6a5 5 0 0 1-10 0V4Zm0 1H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 4v5m-4 0h8"],
+      ["Мастер близких дуэлей", "Побед с перевесом в 1–3 ФО", (p) => p.closeWins || null, int,
+        "M12 4v16m-4 0h8M5 8h14M5 8l-3 7h6L5 8Zm14 0-3 7h6l-3-7Z"],
+      ["Рекорд на доске", "ФО за одну дуэль", (p) => p.bestFo, int,
+        "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"],
+    ].map(([label, detail, value, format, icon]) => {
+      const candidates = rows.map((p) => ({ player: p, value: value(p) })).filter((p) => p.value != null);
+      if (!candidates.length) return "";
+      const best = Math.max(...candidates.map((p) => p.value));
+      const names = candidates.filter((p) => p.value === best).map((p) => esc(p.player.name)).join(", ");
+      return `<div class="h2h-hall-award"><dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg>
+        ${label}</dt><dd><strong>${names}</strong><b>${format(best)}</b></dd><dd class="h2h-hall-award-note">${detail}</dd></div>`;
+    }).join("");
+    const counts = (p) => `<span>${int(p.matches)}</span><strong class="h2h-hall-wins">${int(p.wins)}</strong><span>${int(p.draws)}</span><span>${int(p.losses)}</span>`;
+    return `<div class="h2h-hall">
+      <section><h2>За всё время</h2><p class="lede">Сезонов · ${int(seasons)}. Матчей в архиве · ${int(games)}.
+        Матч засчитывается игроку, если он сыграл на доске за AREAL. Порядок в таблице: победы, ничьи, затем сыгранные матчи.</p>
+        <div class="h2h-cards"><div class="h2h-hall-row h2h-hall-columns" aria-hidden="true">
+          <span>№</span><span>Игрок</span><span>Матчи</span><span>В</span><span>Н</span><span>П</span><span></span>
+        </div>${rows.map((p) => `<details class="h2h-card">
+          <summary class="h2h-hall-row" aria-label="${esc(`${p.rank}. ${p.name}. Матчи: ${p.matches}, победы: ${p.wins}, ничьи: ${p.draws}, поражения: ${p.losses}`)}">
+            <span class="h2h-hall-rank">${int(p.rank)}</span><span class="h2h-season-member-name">${ava(active.get(p.id) || p)}<span><strong>${esc(p.name)}</strong>
+              ${active.has(p.id) ? "" : '<small>Из архива</small>'}</span></span>
+            ${counts(p)}<span class="h2h-tournament-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="h2h-hall-player"><div class="h2h-hall-player-balance">${h2hBalanceBar(p)}${h2hOutcomeTally(p)}</div>
+            ${p.unknown ? `<p class="lede">Матчей без результата на доске · ${int(p.unknown)}</p>` : ""}
+            <table><thead><tr><th>Сезон</th><th class="num">Матчи</th><th class="num">В</th><th class="num">Н</th><th class="num">П</th></tr></thead>
+              <tbody>${[...p.seasons].sort(([a], [b]) => Number(b) - Number(a)).map(([year, r]) => `<tr>
+                <th scope="row">${esc(data.history[year]?.title || (year === data.season ? data.title : year))}</th>
+                <td class="num">${int(r.matches)}</td><td class="num">${int(r.wins)}</td><td class="num">${int(r.draws)}</td><td class="num">${int(r.losses)}</td></tr>`).join("")}</tbody></table>
+          </div></details>`).join("")}</div></section>
+      <section><h2>Номинации</h2><dl class="h2h-hall-awards">${nominations}</dl></section>
+    </div>`;
+  }
+
   async function franchisePage(ov, route) {
     const [snapshot, history] = await Promise.all([get("franchise"), get("franchise-history").catch(() => ({}))]);
     const data = { ...snapshot, competitions: snapshot.competitions || [], history };
@@ -1667,17 +1759,17 @@
     const competitions = sorted.filter((c) => selected === "all" || c.league === selected);
     const analytics = route.tab === "analytics" ? h2hAnalyticsSeason(data, competitions, ov.profiles, route.season) : null;
     const hasData = analytics ? analytics.competitions.length || analytics.seasons.length > 1
-      : competitions.length || (route.tab === "opponents" && Object.keys(history).length);
+      : competitions.length || (["opponents", "hall-of-fame"].includes(route.tab) && Object.keys(history).length);
     const seasonTitle = analytics?.title || (route.tab === "opponents" && history[route.season]?.title) || data.title;
     const filters = [...leagues].map(([id, label]) => `<a href="${arealRoute(route.tab, id)}"${id === selected ? ' aria-current="page"' : ""}>${esc(label)}</a>`).join("");
     const source = /^https:\/\/fantasy-h2h\.ru\/api\/franchise\/season_info\/\d+\/566$/.test(data.source || "") ? data.source : "https://fantasy-h2h.ru/h2h";
     const view = H2H_ANALYTICS.some(([id]) => id === route.view) ? route.view : "boards";
-    const heading = { matches: "Ближайшие матчи", opponents: "Соперники", analytics: "Аналитика H2H" }[route.tab] || "Сезон франшизы";
+    const heading = { matches: "Ближайшие матчи", opponents: "Соперники", analytics: "Аналитика H2H", "hall-of-fame": "Зал славы" }[route.tab] || "Сезон франшизы";
     app.innerHTML = `<div class="h2h-hero">${h2hCrest({ name: data.team || ov.team }, data.logos, true)}
-        <div><p>${esc(data.team || ov.team)}${seasonTitle ? " · " + esc(seasonTitle) : ""}</p>
+        <div><p>${esc(data.team || ov.team)}${route.tab === "hall-of-fame" ? " · Все сезоны" : seasonTitle ? " · " + esc(seasonTitle) : ""}</p>
         <h1>${heading}</h1></div></div>
       ${arealTabs(route.tab, selected)}
-      ${hasData ? `${route.tab === "opponents" ? h2hOpponentPage(data, route) : route.tab === "analytics"
+      ${hasData ? `${route.tab === "hall-of-fame" ? h2hHallOfFame(data, ov.profiles) : route.tab === "opponents" ? h2hOpponentPage(data, route) : route.tab === "analytics"
         ? h2hAnalytics(analytics, view, selected) : `
         <nav class="h2h-filters" aria-label="Турниры франшизы">${filters}</nav>
         ${route.tab === "matches" ? h2hMatches(competitions, data) : h2hSeason(data, selected, competitions, ov.profiles)}`}
@@ -1715,7 +1807,7 @@
       else if (route.page === "rules") await rulesPage(route);
       else if (route.page === "areal") arealPage(ov);
       else await home(ov);
-      document.title = `${route.page === "t" ? (ov.tournaments.find((x) => x.slug === route.slug)?.name + " — ") : route.tab === "season" ? "Сезон франшизы — " : route.tab === "matches" ? "Ближайшие матчи — " : route.tab === "opponents" ? "Соперники — " : route.tab === "analytics" ? "Аналитика H2H — " : route.page === "data" ? "Данные — " : route.page === "rules" ? "Правила — " : route.page === "home" ? "Мои команды — " : ""}${ov.team || "AREAL FFC"}`;
+      document.title = `${route.page === "t" ? (ov.tournaments.find((x) => x.slug === route.slug)?.name + " — ") : route.tab === "season" ? "Сезон франшизы — " : route.tab === "matches" ? "Ближайшие матчи — " : route.tab === "opponents" ? "Соперники — " : route.tab === "analytics" ? "Аналитика H2H — " : route.tab === "hall-of-fame" ? "Зал славы — " : route.page === "data" ? "Данные — " : route.page === "rules" ? "Правила — " : route.page === "home" ? "Мои команды — " : ""}${ov.team || "AREAL FFC"}`;
     } catch (e) {
       app.innerHTML = `<div class="callout">Не удалось загрузить данные: ${esc(e.message)}. Обновите страницу через минуту — сайт мог как раз пересобираться.</div>`;
     }

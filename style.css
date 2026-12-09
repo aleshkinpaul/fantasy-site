@@ -824,6 +824,42 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
   padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
 }
 .h2h-archive-coverage { margin: -5px 0 14px; color: var(--muted); font-size: 13px; }
+.h2h-hall > section:first-child { margin-top: 20px; }
+.h2h-hall > section > h2 { margin-bottom: 6px; }
+.h2h-hall .lede { max-width: 72ch; }
+.h2h-hall-row {
+  display: grid; grid-template-columns: minmax(22px, .19fr) minmax(0, 3fr) repeat(4, minmax(20px, .75fr)) 10px;
+  align-items: center; gap: 5px 10px; min-height: 52px; padding: 8px 14px;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.h2h-hall-row > :nth-child(2) { text-align: start; }
+summary.h2h-hall-row { cursor: pointer; list-style: none; }
+summary.h2h-hall-row::-webkit-details-marker { display: none; }
+summary.h2h-hall-row:hover, summary.h2h-hall-row:focus-visible { background: var(--pitch-soft); }
+.h2h-hall-columns {
+  min-height: 38px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px;
+}
+.h2h-hall-rank, .h2h-hall-row small { color: var(--muted); font-size: 12px; }
+.h2h-hall-row small { display: block; }
+.h2h-hall-row .ava { width: 30px; height: 30px; flex: none; }
+.h2h-hall-wins { color: var(--pitch); }
+.h2h-hall-player { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
+.h2h-hall-player th:first-child { text-align: start; }
+.h2h-hall-player-balance { max-width: 240px; padding-bottom: 7px; }
+.h2h-hall-awards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0;
+}
+.h2h-hall-award { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 12px; }
+.h2h-hall-award dt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.h2h-hall-award dt svg { width: 20px; height: 20px; flex: none; color: var(--pitch); }
+.h2h-hall-award dd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 2px; }
+.h2h-hall-award dd b { color: var(--pitch); font-size: 19px; font-variant-numeric: tabular-nums; }
+.h2h-hall-award .h2h-hall-award-note { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) {
+  .h2h-hall-row { grid-template-columns: 19px minmax(0, 1fr) repeat(4, minmax(23px, auto)) 8px; gap: 5px 7px; padding-inline: 8px; }
+  .h2h-hall-row .ava { width: 25px; height: 25px; }
+  .h2h-hall-row .h2h-season-member-name { gap: 5px; }
+}
 .h2h-analysis-controls label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
 .h2h-analysis-controls select {
   min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line);
