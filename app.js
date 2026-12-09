@@ -319,6 +319,23 @@
     return bench?.length ? `<div>${field}<div class="bench-row" aria-label="Скамейка по порядку автозамен">${bench.map((p, i) => `<div class="b-slot"><i class="b-no">${i + 1}</i>${man(p, sc)}</div>`).join("")}</div></div>` : field;
   }
   const bdelta = (t) => { const d = (t.out?.price ?? 0) - (t.in?.price ?? 0); return `${d >= 0 ? "+" : "−"}${num(Math.abs(d))}`; };
+  function scenarioMatchRisk(sc) {
+    const risk = sc.h2h;
+    if (!risk) return "";
+    const opponents = risk.opponents || [];
+    const tradeoff = risk.baselineXPts != null ? sc.xiPoints - risk.baselineXPts : 0;
+    return `<div class="scen-h2h"><h4>Очная дуэль H2H</h4>
+      ${opponents.length ? `<p class="sub">${risk.changed
+        ? `Сценарий скорректирован под соперников · xPts ${num(risk.baselineXPts)} → ${num(sc.xiPoints)}${tradeoff < -0.005 ? " · уступаем немного в ожидаемых ФО" : ""}.`
+        : "Проверили варианты соперников: базовый совет остался без изменений."}</p>
+        <ul>${opponents.map((row) => `<li><span><strong>${esc(row.name || row.team)}</strong>
+          <small>${esc(row.team)} · ${esc(row.tournament)} · ${row.published ? "доска" : "ожидаемая доска"} № ${int(row.board)} · вариантов ${int(row.variants)}</small>
+          ${row.alternatives?.length ? `<small>Проверены соседние доски: ${row.alternatives.map(esc).join(", ")}</small>` : ""}</span>
+          <span class="scen-h2h-risk"><strong>${risk.changed ? `${pct(row.baselineRisk)} → ${pct(row.lossRisk)}` : pct(row.lossRisk)}</strong>
+            <small>риск проиграть</small></span></li>`).join("")}</ul>
+        <p class="sub">Модельная оценка. Учтены перестановки, автозамены, капитан и возможные трансферы соперника без доплаты.</p>` : ""}
+      ${(risk.unavailable || []).map((row) => `<p class="sub">${esc(row.team)} · ${esc(row.tournament)}: ${esc(row.reason)}.</p>`).join("")}</div>`;
+  }
   function scenarioDetail(sc) {
     const trs = (sc.transfers || []).map((t) => `<div class="callout" style="border-left-color:var(--pitch)">
         <p class="tr-line">${face(t.out?.id, "face sm out")}<span class="tr-out">${esc(t.out?.name)}</span> → ${face(t.in?.id, "face sm")}${crest(t.in?.team)}<b>${esc(t.in?.name)}</b> <span class="sub">${esc(t.type || "")} · +${num(t.gainTour)} на тур, +${num(t.gainHorizon)} за 3 тура · бюджет ${bdelta(t)} → в банке ${num(t.bankAfter)}</span></p>
@@ -327,6 +344,7 @@
     const plan = (sc.futurePlan || []).map((f) => `<p><b>N+${f.tour}:</b> ${(f.transfers || []).map((t) => `<span class="tr-out">${esc(lastName(t.out?.name))}</span> → ${esc(lastName(t.in?.name))}`).join(", ") || "без трансферов"}</p>`).join("");
     return `<div class="pitch-wrap">${pitch(sc)}<div>
         <h3 style="margin-bottom:8px">${esc(sc.title)} · ${esc(sc.formation)}</h3><p class="lede" style="margin:0 0 14px">${esc(sc.about || "")}</p>
+        ${scenarioMatchRisk(sc)}
         ${trs || '<p class="sub" style="margin-bottom:14px">Трансферов в этом сценарии нет.</p>'}
         ${plan ? `<h3 style="margin:16px 0 8px">План на следующие туры</h3>${plan}` : ""}
         <h3 style="margin:18px 0 8px">Игроки: основа и скамейка</h3>
@@ -372,8 +390,10 @@
     const cols = keys.map((k) => {
       const s = r.scenarios[k];
       const tr = (s.transfers || []).map((x) => `<li><span class="tr-out">${esc(x.out?.name)}</span><span class="tr-in"> → ${esc(x.in?.name)}</span> <span class="sub" style="display:inline">${bdelta(x)}</span></li>`).join("");
+      const risks = (s.h2h?.opponents || []).map((opponent) => opponent.lossRisk).filter(Number.isFinite);
       return `<div><h3>${esc(s.title)}</h3>
         <p class="pts">${num(s.xiPoints)} <small>xPts основы с капитаном</small></p>
+        ${risks.length ? `<p class="sub"><b>${pct(Math.max(...risks))}</b> · ${risks.length > 1 ? "максимальный риск поражения в H2H" : "модельный риск поражения в H2H"}</p>` : ""}
         <p class="cap">Капитан <b>${esc(s.captain)}</b>, вице ${esc(s.vice)} · ${esc(s.formation)}</p>
         <ul>${tr || '<li class="sub">Без трансферов</li>'}</ul>
         <p class="sub">Итог: состав ${num(s.budget?.costAfter)} из ${num(s.budget?.limit, 0)}, в банке <b>${num(s.bankAfter)}</b></p>

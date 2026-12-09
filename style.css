@@ -244,6 +244,13 @@ section > h2 { margin-bottom: 14px; }
 
 /* сценарии */
 .scen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.scen-h2h { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.scen-h2h h4 { margin: 0 0 4px; font-size: 15px; }
+.scen-h2h ul { margin: 6px 0; padding: 0; list-style: none; }
+.scen-h2h li { display: flex; justify-content: space-between; gap: 8px; padding-block: 6px; border-top: 1px solid var(--line); }
+.scen-h2h li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.scen-h2h small { display: block; color: var(--muted); font-size: 11px; }
+.scen-h2h-risk { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .scen > div { padding: 18px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
 .scen > div:first-child { border-left: 0; }
 .scen .pts { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
