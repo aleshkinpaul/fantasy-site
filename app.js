@@ -1163,13 +1163,16 @@
       <section id="h2h-season-results"><h2>Результаты по турам</h2>${h2hSeasonResults(results, competitions, data.logos)}</section>`;
   }
 
+  const h2hAssessmentLabels = { favorite: "Соперник — фаворит", underdog: "AREAL — фаворит", even: "Равный матч" };
   function h2hAssessment(m, detailed = false) {
-    const a = m.matchup;
-    const labels = { favorite: "Соперник — фаворит", underdog: "AREAL — фаворит", even: "Равный матч" };
-    if (!a || !Object.hasOwn(labels, a.verdict)) return "";
-    return `<span class="h2h-assessment"><span class="h2h-assessment-label ${a.verdict}">${labels[a.verdict]}</span>
+    const saved = m.preMatchAssessment;
+    const liveOrFinished = m.finished || (m.start && Date.parse(m.start) <= Date.now());
+    const a = liveOrFinished && saved ? saved.estimate : m.matchup || saved?.estimate;
+    if (!a || !Object.hasOwn(h2hAssessmentLabels, a.verdict)) return "";
+    return `<span class="h2h-assessment"><span class="h2h-assessment-label ${a.verdict}">${h2hAssessmentLabels[a.verdict]}</span>
       ${detailed ? `<small>AREAL / соперник · места ${int(a.ourPlace)} / ${int(a.theirPlace)}<br>
-          ФО основы за последние ${int(a.rounds)} тур${a.rounds < 5 ? "а" : "ов"} · ${num(a.ourFo)} / ${num(a.theirFo)} в среднем</small>` : ""}</span>`;
+          ФО основы за последние ${int(a.rounds)} тур${a.rounds < 5 ? "а" : "ов"} · ${num(a.ourFo)} / ${num(a.theirFo)} в среднем
+          ${a === saved?.estimate ? `<br>Оценка сохранена ${dateTime(saved.recordedAt)} МСК` : ""}</small>` : ""}</span>`;
   }
 
   function h2hMatches(competitions, data) {
@@ -1375,6 +1378,7 @@
   const H2H_ANALYTICS = [
     ["boards", "Доски"], ["form", "Форма"], ["players", "Игроки"],
     ["conversion", "ФО и счёт"], ["meetings", "Очные встречи"],
+    ["forecasts", "Прогнозы"],
   ];
   const h2hSigned = (n) => (n > 0 ? "+" : "") + int(n);
   const h2hDelta = (pair) => pair?.length === 2 && pair.every(Number.isFinite) ? pair[0] - pair[1] : null;
@@ -1524,6 +1528,48 @@
         </button>`).join("")}</div>`;
   }
 
+  function h2hForecastAnalysis(fixtures) {
+    const snapshots = fixtures.filter(({ m }) => {
+      const saved = m.preMatchAssessment;
+      return saved?.estimate && Object.hasOwn(h2hAssessmentLabels, saved.estimate.verdict)
+        && Date.parse(saved.recordedAt) < Date.parse(m.start);
+    });
+    const results = snapshots.filter(({ m }) => m.finished && h2hDelta(m.score) != null);
+    const waiting = snapshots.filter(({ m }) => !m.finished || h2hDelta(m.score) == null);
+    const stats = { wins: 0, draws: 0, losses: 0 };
+    const verdictOf = (m) => {
+      const forecast = m.preMatchAssessment.estimate.verdict;
+      if (forecast === "even") return ["even", "Равная пара"];
+      const outcome = h2hOutcome(m);
+      if (outcome === "draw") return ["draws", "Ничья"];
+      return (outcome === "win") === (forecast === "underdog")
+        ? ["wins", "Фаворит выиграл"] : ["losses", "Фаворит проиграл"];
+    };
+    const equal = results.filter(({ m }) => verdictOf(m)[0] === "even").length;
+    for (const { m } of results) {
+      const [key] = verdictOf(m);
+      if (Object.hasOwn(stats, key)) stats[key]++;
+    }
+    const total = results.length - equal;
+    const breakdown = `<div class="h2h-season-summary"><div class="h2h-season-results"><strong>Победы фаворита</strong>
+      ${h2hBalanceBar(stats)}<dl class="h2h-season-legend">
+        <div class="win"><dt>Выиграл</dt><dd>${int(stats.wins)}</dd></div><div class="draw"><dt>Ничья</dt><dd>${int(stats.draws)}</dd></div>
+        <div class="loss"><dt>Проиграл</dt><dd>${int(stats.losses)}</dd></div></dl></div>
+      <dl class="h2h-season-points"><div><dt>Побед фаворита</dt><dd>${pct(stats.wins / total)}</dd></div>
+        <div><dt>Матчей с фаворитом</dt><dd>${int(total)}</dd></div></dl></div>`;
+    const describe = (m) => {
+      const saved = m.preMatchAssessment;
+      return `<strong>${h2hAssessmentLabels[saved.estimate.verdict]}</strong>
+        <small>${m.finished && h2hDelta(m.score) != null ? `${h2hScore(m.score)} · ${verdictOf(m)[1]}<br>` : ""}
+          Сохранено ${dateTime(saved.recordedAt)} МСК</small>`;
+    };
+    return `<h2>Проверка предматчевых оценок</h2><p class="lede">В зачёт идут только оценки, сохранённые до старта. Равные пары видны в списке, но не влияют на долю побед фаворитов.</p>
+      ${total ? breakdown : '<p class="empty">В выбранной выборке пока нет завершённых матчей с заранее назначенным фаворитом.</p>'}
+      ${equal ? `<p class="lede">Завершённых матчей с равной оценкой · ${int(equal)}</p>` : ""}
+      ${results.length ? h2hAnalyticsMatchList(results, `Проверенные оценки · ${int(results.length)}`, describe) : ""}
+      ${waiting.length ? h2hAnalyticsMatchList(waiting, `Сохранённые оценки без итога · ${int(waiting.length)}`, describe) : ""}`;
+  }
+
   function h2hAnalytics(competitions, view, league, profiles) {
     return `<div class="h2h-analytics" data-view="${view}">
       <nav class="h2h-filters" aria-label="Виды аналитики">${H2H_ANALYTICS.map(([id, name]) =>
@@ -1542,7 +1588,7 @@
     const controls = root.querySelector(".h2h-analysis-controls");
     const output = root.querySelector(".h2h-analytics-content");
     const value = (name) => controls.querySelector(`[name="${name}"]`)?.value;
-    const all = competitions.flatMap((c) => c.matches.filter((m) => m.finished).map((m) => ({ c, m })))
+    const all = competitions.flatMap((c) => c.matches.filter((m) => m.finished || root.dataset.view === "forecasts").map((m) => ({ c, m })))
       .sort((a, b) => (Date.parse(a.m.start) || 0) - (Date.parse(b.m.start) || 0));
     const latest = Date.parse(data.fetchedAt) || Date.now();
     const update = () => {
@@ -1571,8 +1617,9 @@
         players: () => h2hPlayerAnalysis(matches, value("player"), Number(value("board"))),
         conversion: () => h2hConversion(matches),
         meetings: () => h2hRivalAnalysis(matches, value("rival"), data),
+        forecasts: () => h2hForecastAnalysis(matches),
       };
-      output.innerHTML = matches.length ? renderView[root.dataset.view]() : analyticsEmpty;
+      output.innerHTML = matches.length || root.dataset.view === "forecasts" ? renderView[root.dataset.view]() : analyticsEmpty;
     };
     const player = controls.querySelector('[name="player"]');
     if (player && PROFILE && [...player.options].some((option) => option.value === String(PROFILE.id))) player.value = PROFILE.id;
