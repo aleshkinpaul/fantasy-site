@@ -532,6 +532,9 @@ td.score .sub { font-size: 11.5px; }
 .h2h-form-chip.win { background: var(--pitch-soft); color: var(--pitch); }
 .h2h-form-chip.draw { background: var(--yellow-soft); color: var(--ink); }
 .h2h-form-chip.loss { background: var(--red-soft); color: var(--ink); }
+.h2h-outcome-mark { min-width: 20px; padding: 2px 5px; text-align: center; text-decoration: none; }
+span.h2h-outcome-tally { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.h2h-stats .h2h-outcome-tally { margin-top: 3px; }
 .h2h-card-next { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 9px; }
 .h2h-card-next strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .h2h-card-details { display: flex; flex-wrap: wrap; gap: 0 13px; margin-top: 9px; }
@@ -558,6 +561,7 @@ td.score .sub { font-size: 11.5px; }
 .h2h-history-match { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding-block: 7px; }
 .h2h-history-match small, .h2h-open-icon { color: var(--muted); }
 .h2h-open-icon { margin-inline-start: auto; font-size: 19px; line-height: 1; }
+.h2h-history-result { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; white-space: nowrap; }
 .h2h-timeline { border-inline-start: 2px solid var(--line); margin-inline-start: 6px; padding-inline-start: 17px; margin-top: 12px; }
 .h2h-day { position: relative; margin-block: 0 22px; }
 .h2h-day::before { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; inset: 5px auto auto -23px; background: var(--pitch); }
@@ -670,6 +674,7 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
 .h2h-past-score span { font-weight: 600; overflow-wrap: anywhere; }
 .h2h-past-score strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 .h2h-past-meetings .h2h-match-meta { margin: 4px 0; }
+.h2h-past-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 .h2h-opponent-search { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
 .h2h-opponent-search input {
   max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px;
