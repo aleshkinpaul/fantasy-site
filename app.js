@@ -121,6 +121,7 @@
     if (p[0] === "me") return { page: "home" };
     if (p[0] === "franchise" || p[0] === "areal") {
       if (p[1] === "opponents") return { page: "areal", tab: "opponents", season: p[2], opponent: p[3] };
+      if (p[1] === "hall-of-fame") return { page: "areal", tab: "hall-of-fame", player: p[2] };
       const tab = ["matches", "analytics", "hall-of-fame"].includes(p[1]) ? p[1] : p[1] === "season" || p[0] === "franchise" ? "season" : "overview";
       return { page: "areal", tab, league: p[2] || "all", view: p[3], season: p[4] };
     }
@@ -923,10 +924,12 @@
       dialog.scrollTop = 0;
       close.focus({ preventScroll: true });
     };
-    app.querySelectorAll("[data-h2h-match]:not(.h2h-analytics [data-h2h-match])").forEach((button) => {
+    const dynamicResults = app.querySelector(".h2h-analytics, .h2h-hall-profile");
+    app.querySelectorAll("[data-h2h-match]").forEach((button) => {
+      if (dynamicResults?.contains(button)) return;
       button.addEventListener("click", () => open(button));
     });
-    app.querySelector(".h2h-analytics")?.addEventListener("click", (e) => {
+    dynamicResults?.addEventListener("click", (e) => {
       const button = e.target.closest("[data-h2h-match]");
       if (button) open(button);
     });
@@ -1083,6 +1086,17 @@
     return record;
   }
 
+  function h2hDuelRow(c, m, board, outcome, tournament = "") {
+    const score = outcome ? `${h2hScore([board.ours.fo, board.theirs.fo])} ФО` : "Нет результата";
+    return `<button class="h2h-season-duel h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+      <span><strong>${esc(board?.theirs?.name || "Игрок соперника")}</strong>
+        <small>${esc(m.opponent.name || "Соперник")}${board ? ` · доска ${int(board.number)}` : ""}</small>
+        <small>${h2hDate(m.start)} · ${tournament ? esc(tournament) + " · " : ""}${esc(h2hRound(m))}</small></span>
+      <span class="h2h-season-match-score"><span class="h2h-form-chip ${outcome || ""}" aria-label="${outcome ? h2hOutcomeLabels[outcome] + " " : ""}${score}">
+        ${outcome ? h2hOutcomeMarks[outcome] + " " : ""}${score}</span></span>
+      <span class="h2h-open-icon" aria-hidden="true">›</span></button>`;
+  }
+
   function h2hSeasonMembers(results, members, profiles) {
     const byPlayer = new Map();
     for (const { c, m } of results) {
@@ -1119,14 +1133,7 @@
               ${h2hLeagueLogo(c)}<span><strong>${esc(h2hTitle(c))}</strong>
                 <small>Дуэлей · ${int(r.played)} · ${int(r.ownFo)} ФО · ${num(r.ownFo / r.played)} в среднем</small></span>
               ${h2hOutcomeTally(r)}<span class="h2h-tournament-chevron" aria-hidden="true"></span></summary>
-              <div class="h2h-season-entries">${duels.map(({ m, board, outcome }) => `
-                <button class="h2h-season-duel h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
-                  <span><strong>${esc(board.theirs.name || "Игрок соперника")}</strong>
-                    <small>${esc(m.opponent.name || "Соперник")} · доска ${int(board.number)}</small>
-                    <small>${h2hDate(m.start)} · ${esc(h2hRound(m))}</small></span>
-                  <span class="h2h-season-match-score"><span class="h2h-form-chip ${outcome}" aria-label="${h2hOutcomeLabels[outcome]} ${h2hScore([board.ours.fo, board.theirs.fo])} ФО">
-                    ${h2hOutcomeMarks[outcome]} ${h2hScore([board.ours.fo, board.theirs.fo])} ФО</span></span>
-                  <span class="h2h-open-icon" aria-hidden="true">›</span></button>`).join("")}</div></details>`;
+              <div class="h2h-season-entries">${duels.map(({ m, board, outcome }) => h2hDuelRow(c, m, board, outcome)).join("")}</div></details>`;
           }).join("")}</div></details>`;
       }).join("")}</div>`;
   }
@@ -1675,19 +1682,21 @@
         boardByPlayer.set(id, boardByPlayer.has(id) ? null : board);
       }
       for (const [id, board] of boardByPlayer) {
-        const player = players.get(id) || { id, ...empty(), seasons: new Map(), cupWins: 0, closeWins: 0, bestFo: null };
+        const player = players.get(id) || { id, ...empty(), seasons: new Map(), duels: [], cupWins: 0, closeWins: 0, bestFo: null };
         player.name = active.get(id)?.name || board?.ours.name || player.name || id;
         player.matches++;
         const season = player.seasons.get(year) || empty();
         season.matches++;
         const delta = h2hDelta([board?.ours.fo, board?.theirs?.fo]);
-        const result = delta == null ? "unknown" : outcomeKeys[h2hOutcome({ score: [board.ours.fo, board.theirs.fo] })];
+        const outcome = delta == null ? null : h2hOutcome({ score: [board.ours.fo, board.theirs.fo] });
+        const result = outcomeKeys[outcome] || "unknown";
         player[result]++;
         season[result]++;
         if (result === "wins" && competition.kind === "cup") player.cupWins++;
         if (result === "wins" && delta <= 3) player.closeWins++;
         if (Number.isFinite(board?.ours.fo)) player.bestFo = Math.max(player.bestFo ?? -Infinity, board.ours.fo);
         player.seasons.set(year, season);
+        player.duels.push({ year, c: competition, m: match, board, outcome });
         players.set(id, player);
       }
     }
@@ -1702,9 +1711,17 @@
       games: games.filter(({ match }) => match.finished).length };
   }
 
-  function h2hHallOfFame(data, profiles) {
-    const { rows, active, seasons, games } = h2hHallRecords(data, profiles);
+  const h2hHallPlayerRoute = (id) => `#/areal/hall-of-fame/${encodeURIComponent(id)}`;
+  const h2hSeasonName = (data, year) => data.history[year]?.title || (year === data.season ? data.title : year);
+
+  function h2hHallOfFame(data, hall, playerId) {
+    const { rows, active, seasons, games } = hall;
     if (!rows.length) return '<p class="empty">В архиве пока нет протоколов с данными об участниках AREAL.</p>';
+    if (playerId) {
+      const selected = rows.find((p) => p.id === playerId);
+      return selected ? h2hHallProfile(selected, active.get(selected.id), data)
+        : '<p class="empty">Игрок не найден. <a href="#/areal/hall-of-fame">Вернуться в Зал славы</a>.</p>';
+    }
     const appearances = (p) => p.matches - p.unknown;
     const nominations = [
       ["Ветеран AREAL", "Матчей за команду", (p) => p.matches, int,
@@ -1742,11 +1759,55 @@
             ${p.unknown ? `<p class="lede">Матчей без результата на доске · ${int(p.unknown)}</p>` : ""}
             <table><thead><tr><th>Сезон</th><th class="num">Матчи</th><th class="num">В</th><th class="num">Н</th><th class="num">П</th></tr></thead>
               <tbody>${[...p.seasons].sort(([a], [b]) => Number(b) - Number(a)).map(([year, r]) => `<tr>
-                <th scope="row">${esc(data.history[year]?.title || (year === data.season ? data.title : year))}</th>
+                <th scope="row">${esc(h2hSeasonName(data, year))}</th>
                 <td class="num">${int(r.matches)}</td><td class="num">${int(r.wins)}</td><td class="num">${int(r.draws)}</td><td class="num">${int(r.losses)}</td></tr>`).join("")}</tbody></table>
+            <a class="h2h-analytics-link" href="${h2hHallPlayerRoute(p.id)}">Все дуэли игрока</a>
           </div></details>`).join("")}</div></section>
       <section><h2>Номинации</h2><dl class="h2h-hall-awards">${nominations}</dl></section>
     </div>`;
+  }
+
+  function h2hHallProfile(player, active, data) {
+    const seasonOptions = [["all", "Все сезоны"], ...[...player.seasons.keys()].sort().reverse().map((year) => [year, h2hSeasonName(data, year)])];
+    return `<div class="h2h-hall-profile">
+      <a class="h2h-analytics-link" href="#/areal/hall-of-fame">← Зал славы</a>
+      <div class="h2h-opponent-heading">${ava(active || player)}<h2>${esc(player.name)}</h2></div>
+      <div class="h2h-season-summary"><div class="h2h-season-results"><strong>Матчей за AREAL · ${int(player.matches)}</strong>
+        ${h2hBalanceBar(player)}${h2hOutcomeTally(player)}</div>
+        <dl class="h2h-season-points"><div><dt>Место в зачёте</dt><dd>${int(player.rank)}</dd></div>
+          <div><dt>Рекорд на доске</dt><dd>${player.bestFo == null ? "—" : `${int(player.bestFo)} ФО`}</dd></div></dl></div>
+      <section><h2>История дуэлей</h2>
+        <div class="h2h-analysis-controls">
+          <label>Сезон<select name="season">${h2hAnalyticsOptions(seasonOptions)}</select></label>
+          <label>Турнир<select name="competition"></select></label>
+          <label>Результат<select name="outcome">${h2hAnalyticsOptions([["all", "Все исходы"], ["win", "Победы"], ["draw", "Ничьи"], ["loss", "Поражения"], ["unknown", "Без результата"]])}</select></label>
+        </div><div class="h2h-hall-duels" aria-live="polite"></div></section></div>`;
+  }
+
+  function bindH2hHallProfile(player) {
+    const root = app.querySelector(".h2h-hall-profile");
+    const controls = root.querySelector(".h2h-analysis-controls");
+    const season = controls.querySelector('[name="season"]');
+    const competition = controls.querySelector('[name="competition"]');
+    const outcome = controls.querySelector('[name="outcome"]');
+    const output = root.querySelector(".h2h-hall-duels");
+    const update = () => {
+      const available = player.duels.filter((duel) => season.value === "all" || duel.year === season.value);
+      const selected = competition.value;
+      const options = new Map(available.map(({ c }) => [String(c.id), h2hTitle(c)]));
+      competition.innerHTML = h2hAnalyticsOptions([["all", "Все турниры"], ...options]);
+      if (options.has(selected)) competition.value = selected;
+      const rows = available.filter(({ c, outcome: result }) => (competition.value === "all" || String(c.id) === competition.value)
+        && (outcome.value === "all" || (result || "unknown") === outcome.value)).reverse();
+      const list = (games) => `<div class="h2h-season-entries">${games.map(({ c, m, board, outcome: result }) =>
+        h2hDuelRow(c, m, board, result, h2hTitle(c))).join("")}</div>`;
+      output.innerHTML = rows.length ? `<p class="lede">Найдено · ${int(rows.length)}. Счёт указан в порядке «игрок AREAL : соперник».</p>
+        ${list(rows.slice(0, 12))}${rows.length > 12 ? `<details class="h2h-analysis-details">
+          <summary>Более ранние дуэли · ${int(rows.length - 12)}</summary>${list(rows.slice(12))}</details>` : ""}`
+        : '<p class="empty">Нет дуэлей с выбранными фильтрами.</p>';
+    };
+    controls.addEventListener("change", update);
+    update();
   }
 
   async function franchisePage(ov, route) {
@@ -1758,6 +1819,7 @@
     const selected = leagues.has(route.league) ? route.league : "all";
     const competitions = sorted.filter((c) => selected === "all" || c.league === selected);
     const analytics = route.tab === "analytics" ? h2hAnalyticsSeason(data, competitions, ov.profiles, route.season) : null;
+    const hall = route.tab === "hall-of-fame" ? h2hHallRecords(data, ov.profiles) : null;
     const hasData = analytics ? analytics.competitions.length || analytics.seasons.length > 1
       : competitions.length || (["opponents", "hall-of-fame"].includes(route.tab) && Object.keys(history).length);
     const seasonTitle = analytics?.title || (route.tab === "opponents" && history[route.season]?.title) || data.title;
@@ -1769,7 +1831,7 @@
         <div><p>${esc(data.team || ov.team)}${route.tab === "hall-of-fame" ? " · Все сезоны" : seasonTitle ? " · " + esc(seasonTitle) : ""}</p>
         <h1>${heading}</h1></div></div>
       ${arealTabs(route.tab, selected)}
-      ${hasData ? `${route.tab === "hall-of-fame" ? h2hHallOfFame(data, ov.profiles) : route.tab === "opponents" ? h2hOpponentPage(data, route) : route.tab === "analytics"
+      ${hasData ? `${hall ? h2hHallOfFame(data, hall, route.player) : route.tab === "opponents" ? h2hOpponentPage(data, route) : route.tab === "analytics"
         ? h2hAnalytics(analytics, view, selected) : `
         <nav class="h2h-filters" aria-label="Турниры франшизы">${filters}</nav>
         ${route.tab === "matches" ? h2hMatches(competitions, data) : h2hSeason(data, selected, competitions, ov.profiles)}`}
@@ -1781,6 +1843,7 @@
         : '<p class="empty">Данные Fantasy H2H пока не загружены.</p>'}`;
     if (app.querySelector("#h2h-match-dialog")) bindH2hMatchDialog(competitions, data, ov.profiles);
     if (app.querySelector(".h2h-analytics")) bindH2hAnalytics(analytics, data);
+    if (app.querySelector(".h2h-hall-profile")) bindH2hHallProfile(hall.rows.find((p) => p.id === route.player));
     const search = app.querySelector("#h2h-opponent-search");
     if (search) search.addEventListener("input", () => {
       const query = search.value.trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
@@ -1815,7 +1878,7 @@
   let lastPage = "";
   window.addEventListener("hashchange", () => {
     const p = parse(); const key = p.page + (p.slug || (p.page === "areal" ? p.tab : ""))
-      + (p.tab === "opponents" ? (p.season || "") + (p.opponent || "") : "");
+      + (p.tab === "opponents" ? (p.season || "") + (p.opponent || "") : p.player || "");
     render().then(() => { if (key !== lastPage) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); } lastPage = key; });
   });
   setInterval(() => document.querySelectorAll("[data-cd]").forEach((el) => {

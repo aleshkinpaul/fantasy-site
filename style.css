@@ -846,6 +846,10 @@ summary.h2h-hall-row:hover, summary.h2h-hall-row:focus-visible { background: var
 .h2h-hall-player { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
 .h2h-hall-player th:first-child { text-align: start; }
 .h2h-hall-player-balance { max-width: 240px; padding-bottom: 7px; }
+.h2h-hall-player > a { display: inline-block; margin-top: 8px; }
+.h2h-hall-profile .h2h-opponent-heading { margin-block: 12px; }
+.h2h-hall-profile .h2h-opponent-heading .ava { width: 44px; height: 44px; flex: none; }
+.h2h-hall-duels { margin-top: 14px; }
 .h2h-hall-awards {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0;
 }
