@@ -889,6 +889,7 @@
             return table && table.first !== table.last;
           }) ? "Диапазон мест при равенстве очков." : ""}</p>
       </section>
+      ${h2hAssessment(m, true)}
       <div class="h2h-match-lineup"><h3>${lineup}</h3>${live.size && data.fetchedAt ? `<small>Снимок на ${fmt(data.fetchedAt, { hour: "2-digit", minute: "2-digit" })} МСК</small>` : ""}</div>
       ${boards.length ? `<table class="h2h-board-table"><colgroup><col><col class="h2h-board-number"><col></colgroup><thead><tr>
         <th scope="col" class="h2h-board-cell home" aria-label="Основа и ФО за тур хозяев">Основа <span>ФО тура</span></th><th scope="col">Доска</th>
@@ -990,6 +991,14 @@
       ${detail ? `<small>${esc(detail)}</small>` : ""}</span>`;
   }
 
+  function h2hLeagueLogo(c) {
+    return Object.hasOwn(LG_ABBR, c.league) ? `<span class="h2h-league-logo" aria-hidden="true">
+      <img src="league-logos/${c.league}.png" width="24" height="24" alt="">
+      ${c.kind === "cup" ? `<svg class="h2h-league-cup" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 3h6v4a3 3 0 0 1-6 0ZM5 4H2.5v1.5A2.5 2.5 0 0 0 5 8m6-4h2.5v1.5A2.5 2.5 0 0 1 11 8m-3 2v3m-2.5 0h5"/>
+      </svg>` : ""}</span>` : "";
+  }
+
   function h2hTournament(c, logos) {
     const s = c.standing;
     const p = c.progress;
@@ -1005,14 +1014,9 @@
     const stage = c.kind === "league" && new Set(c.matches.map((m) => m.stageId)).size > 1
       ? `Этап ${p.stageId} · ${h2hStage(p.stage)}` : h2hStage(p.stage);
     const position = c.kind === "cup" ? stage : s ? `${int(s.own.place)}-е место из ${int(s.size)}` : stage;
-    const logo = Object.hasOwn(LG_ABBR, c.league) ? `<span class="h2h-league-logo" aria-hidden="true">
-      <img src="league-logos/${c.league}.png" width="24" height="24" alt="">
-      ${c.kind === "cup" ? `<svg class="h2h-league-cup" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M5 3h6v4a3 3 0 0 1-6 0ZM5 4H2.5v1.5A2.5 2.5 0 0 0 5 8m6-4h2.5v1.5A2.5 2.5 0 0 1 11 8m-3 2v3m-2.5 0h5"/>
-      </svg>` : ""}</span>` : "";
     return `<details class="h2h-card">
       <summary class="h2h-tournament-row">
-        <span class="h2h-tournament-name">${logo}<span><strong>${esc(h2hTitle(c))}</strong><small>${esc(position || "Место уточняется")}</small></span></span>
+        <span class="h2h-tournament-name">${h2hLeagueLogo(c)}<span><strong>${esc(h2hTitle(c))}</strong><small>${esc(position || "Место уточняется")}</small></span></span>
         ${h2hGoal(p.goal)}
         <span class="h2h-tournament-form"><small>Последние матчи</small><span>${form || "—"}</span></span>
         <span class="h2h-tournament-chevron" aria-hidden="true"></span>
@@ -1068,34 +1072,65 @@
       <section><h2>Результаты по турам</h2>${competitions.map((c) => `<details class="h2h-competition"><summary>${esc(h2hTitle(c))} · ${h2hSummary(c.record)}</summary>${h2hHistory(c, data.logos) || '<p class="empty">Сыгранных матчей пока нет.</p>'}</details>`).join("")}</section>`;
   }
 
+  function h2hAssessment(m, detailed = false) {
+    const a = m.matchup;
+    const labels = { favorite: "Соперник — фаворит", underdog: "AREAL — фаворит", even: "Равный матч" };
+    if (!a || !Object.hasOwn(labels, a.verdict)) return "";
+    return `<span class="h2h-assessment"><span class="h2h-assessment-label ${a.verdict}">${labels[a.verdict]}</span>
+      ${detailed ? `<small>AREAL / соперник · места ${int(a.ourPlace)} / ${int(a.theirPlace)}<br>
+          ФО основы за последние ${int(a.rounds)} тур${a.rounds < 5 ? "а" : "ов"} · ${num(a.ourFo)} / ${num(a.theirFo)} в среднем</small>` : ""}</span>`;
+  }
+
   function h2hMatches(competitions, data) {
-    const pending = competitions.flatMap((c) => c.matches.filter((m) => !m.finished).map((m) => ({ c, m })))
-      .sort((a, b) => (a.m.start || "9999").localeCompare(b.m.start || "9999"));
+    const pending = competitions.flatMap((c) => c.matches.filter((m) => !m.finished).map((m) => ({ c, m, status: h2hStatus(m) })))
+      .sort((a, b) => (Date.parse(a.m.start) || Infinity) - (Date.parse(b.m.start) || Infinity));
     if (!pending.length) return '<p class="empty">Fantasy H2H пока не опубликовал ближайшие матчи.</p>';
-    const days = new Map();
-    for (const { c, m } of pending) {
-      const day = m.start?.slice(0, 10) || "";
-      if (!days.has(day)) days.set(day, []);
-      days.get(day).push({ c, m });
-    }
+    const featured = pending.find(({ status }) => status.type === "live")
+      || pending.find(({ m, status }) => m.start && m.start !== m.end && status.type === "scheduled")
+      || pending[0];
     const seen = new Set();
-    return `<section><h2>Таймлайн туров</h2><div class="h2h-timeline">${[...days].map(([day, matches]) => `
-      <section class="h2h-day"><h3>${day ? fmt(matches[0].m.start, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Время уточняется"}</h3>
-        ${matches.map(({ c, m }) => {
-          const a = data.insights?.[c.league];
-          const show = a?.franchiseStarts?.includes(m.start) && !seen.has(c.league);
-          if (show) seen.add(c.league);
-          const club = { name: data.team || "AREAL FFC" };
-          const teams = m.home ? [club, m.opponent] : [m.opponent, club];
-          const status = h2hStatus(m);
-          const cup = h2hCupStatus(m);
-          const side = (t) => `<span class="h2h-side">${h2hCrest(t, data.logos, t === club)}<strong>${esc(t.name || "Соперник уточняется")}</strong></span>`;
-          return `<button class="h2h-fixture h2h-match-trigger" ${h2hMatchTrigger(c, m)}><span class="h2h-fixture-head">
-            <strong>${esc(h2hTitle(c))}</strong><small>${esc(h2hRound(m))}${cup ? ` · <strong class="h2h-cup-status">${cup}</strong>` : ""}</small></span>
-            <span class="h2h-pair">${side(teams[0])}<span class="h2h-status ${status.type}"><b>${status.text}</b></span>${side(teams[1])}</span>
-            <span class="h2h-fixture-more">Составы и доски <span aria-hidden="true">›</span></span>
-          </button>${show ? `<div class="callout insight"><h4>Разбор перед туром</h4><p class="sub">${dateTime(a.builtAt)} МСК</p><div class="md">${insightMarkdown(a.franchise)}</div></div>` : ""}`;
-        }).join("")}</section>`).join("")}</div></section>`;
+    const preview = ({ c, m }) => {
+      const insight = data.insights?.[c.league];
+      if (!insight?.franchiseStarts?.includes(m.start) || seen.has(c.league)) return "";
+      seen.add(c.league);
+      return `<details class="h2h-fixture-preview"><summary>Предматчевый разбор</summary>
+        <p class="sub">${dateTime(insight.builtAt)} МСК</p><div class="md">${insightMarkdown(insight.franchise)}</div></details>`;
+    };
+    const place = (m) => m.home ? "Дома" : "В гостях";
+    const opponent = (m) => esc(m.opponent.name || "Соперник уточняется");
+    const round = (m) => [esc(h2hRound(m)), h2hCupStatus(m)].filter(Boolean).join(" · ");
+    const { c, m, status } = featured;
+    const date = m.start && fmt(m.start, { weekday: "long", day: "numeric", month: "long" });
+    const timing = [date, status.type === "scheduled" && status.text].filter(Boolean).join(" · ");
+    const headline = status.type === "live" ? status.text : status.type === "pending" ? status.text : "Следующий матч";
+    const highlight = `<button class="h2h-fixture h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+      <span class="h2h-fixture-head">${h2hLeagueLogo(c)}<span><strong>${esc(h2hTitle(c))}</strong><small>${round(m)}</small></span></span>
+      <span class="h2h-featured-match">${h2hCrest(m.opponent, data.logos)}<span>
+        <small>${headline} · ${place(m)}</small>
+        <strong>${opponent(m)}</strong>
+        ${timing ? `<small>${timing}</small>` : ""}
+      </span><span class="h2h-fixture-more">Составы и доски <span aria-hidden="true">›</span></span></span>
+      ${h2hAssessment(m, true)}
+    </button>${preview(featured)}`;
+    const days = new Map();
+    for (const fixture of pending) {
+      if (fixture === featured) continue;
+      const day = fmt(fixture.m.start, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(fixture);
+    }
+    return highlight + (days.size ? `<section class="h2h-calendar"><h2>Расписание</h2>${[...days].map(([day, matches]) => `
+      <section class="h2h-day"><h3>${day === "—" ? "Дата уточняется" : day}</h3><div class="h2h-calendar-list">
+        ${matches.map((fixture) => {
+          const { c, m, status } = fixture;
+          return `<button class="h2h-calendar-row h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+            ${h2hLeagueLogo(c)}
+            <span class="h2h-calendar-opponent">${h2hCrest(m.opponent, data.logos)}<span><strong>${opponent(m)}</strong>
+              <small>${esc(h2hTitle(c))} · ${place(m)}</small>${h2hAssessment(m)}</span></span>
+            <span class="h2h-calendar-status">${status.text}</span>
+            <span class="h2h-open-icon" aria-hidden="true">›</span>
+          </button>${preview(fixture)}`;
+        }).join("")}</div></section>`).join("")}</section>` : "");
   }
 
   const h2hOpponentKey = (team, data) => {
