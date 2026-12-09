@@ -1425,7 +1425,7 @@
   const H2H_ANALYTICS = [
     ["boards", "Доски"], ["form", "Форма"], ["players", "Игроки"],
     ["conversion", "ФО и счёт"], ["meetings", "Очные встречи"],
-    ["forecasts", "Прогнозы"],
+    ["forecasts", "Прогнозы"], ["recap", "Итоги тура"],
   ];
   const h2hAnalyticsRoute = (league, view, season) =>
     `#/areal/analytics/${encodeURIComponent(league)}/${encodeURIComponent(view)}${season ? "/" + encodeURIComponent(season) : ""}`;
@@ -1577,23 +1577,26 @@
         </button>`).join("")}</div>`;
   }
 
+  function h2hSavedForecast(match) {
+    const saved = match.preMatchAssessment;
+    return saved?.estimate && Object.hasOwn(h2hAssessmentLabels, saved.estimate.verdict)
+      && Date.parse(saved.recordedAt) < Date.parse(match.start) ? saved : null;
+  }
+
+  function h2hForecastVerdict(m, forecast) {
+    if (forecast === "even") return ["even", "Равная пара"];
+    const outcome = h2hOutcome(m);
+    if (outcome === "draw") return ["draws", "Ничья"];
+    return (outcome === "win") === (forecast === "underdog")
+      ? ["wins", "Фаворит выиграл"] : ["losses", "Фаворит проиграл"];
+  }
+
   function h2hForecastAnalysis(fixtures) {
-    const snapshots = fixtures.filter(({ m }) => {
-      const saved = m.preMatchAssessment;
-      return saved?.estimate && Object.hasOwn(h2hAssessmentLabels, saved.estimate.verdict)
-        && Date.parse(saved.recordedAt) < Date.parse(m.start);
-    });
+    const snapshots = fixtures.filter(({ m }) => h2hSavedForecast(m));
     const results = snapshots.filter(({ m }) => m.finished && h2hDelta(m.score) != null);
     const waiting = snapshots.filter(({ m }) => !m.finished || h2hDelta(m.score) == null);
     const stats = { wins: 0, draws: 0, losses: 0 };
-    const verdictOf = (m) => {
-      const forecast = m.preMatchAssessment.estimate.verdict;
-      if (forecast === "even") return ["even", "Равная пара"];
-      const outcome = h2hOutcome(m);
-      if (outcome === "draw") return ["draws", "Ничья"];
-      return (outcome === "win") === (forecast === "underdog")
-        ? ["wins", "Фаворит выиграл"] : ["losses", "Фаворит проиграл"];
-    };
+    const verdictOf = (m) => h2hForecastVerdict(m, m.preMatchAssessment.estimate.verdict);
     const equal = results.filter(({ m }) => verdictOf(m)[0] === "even").length;
     for (const { m } of results) {
       const [key] = verdictOf(m);
@@ -1617,6 +1620,92 @@
       ${equal ? `<p class="lede">Завершённых матчей с равной оценкой · ${int(equal)}</p>` : ""}
       ${results.length ? h2hAnalyticsMatchList(results, `Проверенные оценки · ${int(results.length)}`, describe) : ""}
       ${waiting.length ? h2hAnalyticsMatchList(waiting, `Сохранённые оценки без итога · ${int(waiting.length)}`, describe) : ""}`;
+  }
+
+  function h2hWeekKey(start) {
+    if (!start || !Number.isFinite(Date.parse(start))) return "";
+    const localDate = fmt(start, { year: "numeric", month: "2-digit", day: "2-digit" }).split(".").reverse().join("-");
+    const monday = new Date(localDate + "T00:00:00Z");
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    return monday.toISOString().slice(0, 10);
+  }
+
+  function h2hWeekLabel(key) {
+    const sunday = new Date(key + "T00:00:00Z");
+    sunday.setUTCDate(sunday.getUTCDate() + 6);
+    return `${fmt(key, { day: "numeric", month: "short" })} – ${h2hDate(sunday.toISOString())}`;
+  }
+
+  function h2hRecapPlace(c, match, fetchedAt) {
+    if (c.kind !== "league") return "";
+    const before = match.strength?.ours?.table;
+    const position = (table) => table.first === table.last ? int(table.first) : `${int(table.first)}–${int(table.last)}`;
+    if (!Number.isFinite(before?.first) || !Number.isFinite(before.last)) return "";
+    const next = c.matches.find((m) => m.stageId === match.stageId && m.tour === match.tour + 1);
+    const after = next?.strength?.ours?.table;
+    if (Number.isFinite(after?.first) && Number.isFinite(after.last) && after.size === before.size) {
+      return `Место: ${position(before)} → ${position(after)} к следующему туру`;
+    }
+    const latest = c.standing?.own?.place;
+    const latestForStage = Number.isFinite(latest) && String(c.progress?.stageId) === String(match.stageId)
+      && c.standing.size === before.size && !c.matches.some((m) => m.stageId === match.stageId && m.tour > match.tour
+        && (m.finished || (m.start && Date.parse(m.start) <= Date.parse(fetchedAt))));
+    return latestForStage ? `Место: ${position(before)} → ${int(latest)} по свежей таблице`
+      : `Место перед матчем: ${position(before)}`;
+  }
+
+  function h2hWeekRecap(fixtures, data) {
+    const completed = fixtures.filter(({ m }) => m.finished);
+    if (!completed.length) return analyticsEmpty;
+    const record = h2hMeetingsRecord(completed.map(({ m }) => ({ match: m })));
+    const participants = new Map(), narrow = [];
+    const matches = completed.slice().reverse().map(({ c, m }) => {
+      const score = h2hDelta(m.score);
+      const outcome = score == null ? "" : h2hOutcome(m);
+      const boards = [];
+      for (const board of m.boards || []) {
+        const delta = h2hDelta([board.ours?.fo, board.theirs?.fo]);
+        const id = board.ours?.id && String(board.ours.id);
+        const entry = { c, m, board, delta };
+        if (id && delta != null) {
+          const player = participants.get(id) || { id, name: board.ours.name || id, points: 0, count: 0 };
+          player.points += board.ours.fo;
+          player.count++;
+          participants.set(id, player);
+          if (delta > 0) narrow.push(entry);
+        }
+        if (delta != null) boards.push(entry);
+      }
+      const decisive = Math.abs(score) === 1 && boards.length === 6
+        && boards.filter((b) => b.delta > 0).length === m.score[0] && boards.filter((b) => b.delta < 0).length === m.score[1]
+        ? boards.filter((b) => Math.sign(b.delta) === Math.sign(score)).sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta))[0] : null;
+      const best = decisive || boards.reduce((top, b) => !top || Math.abs(b.delta) > Math.abs(top.delta) ? b : top, null);
+      const keyBoard = best && best.delta !== 0 ? `${decisive ? "Самая близкая доска победителя" : "Наибольший перевес"} · № ${int(best.board.number)}
+        · ${best.delta > 0 ? "AREAL" : "соперник"} +${int(Math.abs(best.delta))} ФО` : "";
+      const forecast = h2hSavedForecast(m);
+      const forecastNote = forecast && score != null ? `Оценка до старта: ${h2hForecastVerdict(m, forecast.estimate.verdict)[1].toLocaleLowerCase("ru")}` : "";
+      const place = h2hRecapPlace(c, m, data.fetchedAt);
+      return `<button class="h2h-recap-match h2h-match-trigger" ${h2hMatchTrigger(c, m)}>
+        ${h2hCrest(m.opponent, data.logos)}<span class="h2h-recap-match-text"><strong>${esc(m.opponent.name || "Соперник")}</strong>
+          <small>${esc(h2hTitle(c))} · ${h2hDate(m.start)}</small>
+          ${[keyBoard, place, forecastNote].filter(Boolean).map((text) => `<small>${esc(text)}</small>`).join("")}</span>
+        <span class="h2h-season-match-score"><span class="h2h-form-chip ${outcome}">${h2hScore(m.score)}</span>
+          <small>${h2hScore(m.fo)} ФО</small></span><span class="h2h-open-icon" aria-hidden="true">›</span></button>`;
+    }).join("");
+    const highest = Math.max(-Infinity, ...[...participants.values()].map((p) => p.points));
+    const leaders = [...participants.values()].filter((p) => p.points === highest);
+    const closest = narrow.sort((a, b) => a.delta - b.delta).slice(0, 3);
+    const pending = fixtures.length - completed.length;
+    return `<h2>Как сыграли</h2><p class="lede">Матчи сгруппированы по неделе старта, с понедельника по воскресенье по МСК. Счёт и ФО указаны в порядке «AREAL : соперник».</p>
+      <div class="h2h-season-summary">${h2hResultsBalance(record)}
+        <dl class="h2h-season-points"><div><dt>Разница ФО</dt><dd>${record.scored ? h2hSigned(record.ownFo - record.oppFo) : "—"}</dd></div></dl></div>
+      ${pending ? `<p class="lede">Матчей этой недели без финального счёта · ${int(pending)}</p>` : ""}
+      <div class="h2h-season-entries">${matches}</div>
+      ${leaders.length ? `<section class="h2h-recap-leaders"><h2>Больше всего ФО</h2>
+        <div class="h2h-analysis-table">${leaders.map((p) => `<a href="${h2hHallPlayerRoute(p.id)}"><span><strong>${esc(p.name)}</strong>
+          <small>Дуэлей · ${int(p.count)}</small></span><strong>${int(p.points)} ФО</strong><span class="h2h-open-icon" aria-hidden="true">›</span></a>`).join("")}</div></section>` : ""}
+      ${closest.length ? `<section class="h2h-recap-close"><h2>Самые близкие победы на досках</h2>
+        <div class="h2h-season-entries">${closest.map(({ c, m, board }) => h2hDuelRow(c, m, board, "win", h2hTitle(c))).join("")}</div></section>` : ""}`;
   }
 
   function h2hAnalyticsSeason(data, competitions, profiles, requested) {
@@ -1651,8 +1740,9 @@
         `<a href="${h2hAnalyticsRoute(league, id, archived ? year : "")}"${id === view ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
       <div class="h2h-analysis-controls">
         <label>Турнир<select name="competition">${h2hAnalyticsOptions([["all", "Все турниры"], ...competitions.map((c) => [c.id, h2hTitle(c)])])}</select></label>
-        <label>Период<select name="period">${h2hAnalyticsOptions([["all", "Весь сезон"],
+        ${view === "recap" ? '<label>Неделя старта<select name="week"></select></label>' : `<label>Период<select name="period">${h2hAnalyticsOptions([["all", "Весь сезон"],
           ["30", archived ? "Последние 30 дней сезона" : "Последние 30 дней"], ["90", archived ? "Последние 90 дней сезона" : "Последние 90 дней"]])}</select></label>
+        `}
         ${view === "players" ? `<label>Игрок<select name="player">${h2hAnalyticsOptions(profiles.map((p) => [p.id, p.name]))}</select></label>
           <label>Доска<select name="board">${h2hAnalyticsOptions([["", "Все доски"], ...[1, 2, 3, 4, 5, 6].map((n) => [n, n])])}</select></label>` : ""}
         ${view === "meetings" ? '<label>Соперник<select name="rival"></select></label>' : ""}
@@ -1664,11 +1754,22 @@
     const controls = root.querySelector(".h2h-analysis-controls");
     const output = root.querySelector(".h2h-analytics-content");
     const value = (name) => controls.querySelector(`[name="${name}"]`)?.value;
-    const all = selection.competitions.flatMap((c) => c.matches.filter((m) => m.finished || root.dataset.view === "forecasts").map((m) => ({ c, m })))
+    const all = selection.competitions.flatMap((c) => c.matches.filter((m) => m.finished || ["forecasts", "recap"].includes(root.dataset.view)).map((m) => ({ c, m })))
       .sort((a, b) => (Date.parse(a.m.start) || 0) - (Date.parse(b.m.start) || 0));
     const latest = Date.parse(selection.archived ? all.at(-1)?.m.start : data.fetchedAt) || Date.now();
     const update = () => {
       const tournament = value("competition");
+      const week = controls.querySelector('[name="week"]');
+      if (week) {
+        const entries = all.filter(({ c }) => tournament === "all" || String(c.id) === tournament);
+        const previous = week.value;
+        const weeks = [...new Set(entries.filter(({ m }) => m.finished).map(({ m }) => h2hWeekKey(m.start)).filter(Boolean))].sort().reverse();
+        week.innerHTML = h2hAnalyticsOptions(weeks.map((key) => [key, h2hWeekLabel(key)]));
+        week.disabled = !weeks.length;
+        if (weeks.includes(previous)) week.value = previous;
+        output.innerHTML = week.value ? h2hWeekRecap(entries.filter(({ m }) => h2hWeekKey(m.start) === week.value), data) : analyticsEmpty;
+        return;
+      }
       const cutoff = value("period") === "all" ? -Infinity : latest - Number(value("period")) * 864e5;
       const matches = all.filter(({ c, m }) => (tournament === "all" || String(c.id) === tournament)
         && (Date.parse(m.start) || 0) >= cutoff);
