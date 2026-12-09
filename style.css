@@ -818,3 +818,72 @@ body:has(.h2h-match-dialog[open]) { overflow: hidden; }
   .away .h2h-player-stats, .h2h-match-bench.away .h2h-player-stats { padding-inline: 0 4px; }
   .h2h-match-bench { padding-inline: 3px; }
 }
+
+.h2h-analysis-controls {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px 12px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
+}
+.h2h-analysis-controls label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
+.h2h-analysis-controls select {
+  min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line);
+  border-radius: 7px; color: var(--ink); background: var(--chalk); font: inherit; font-size: 16px;
+}
+.h2h-analytics-content { margin-top: 22px; }
+.h2h-analytics-content > h2 { margin-bottom: 5px; }
+.h2h-analytics-content > .lede { max-width: 72ch; margin-block: 0 12px; }
+.h2h-analytics-content > .h2h-season-summary { margin-bottom: 12px; }
+.h2h-analysis-table { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.h2h-heatmap-row, .h2h-analysis-list-row, .h2h-rival-row {
+  display: grid; align-items: center; gap: 7px 12px; padding: 8px 12px;
+  border: 0; background: transparent; font-variant-numeric: tabular-nums;
+}
+.h2h-analysis-table > :not(:first-child) { border-top: 1px solid var(--line); }
+.h2h-heatmap-row { grid-template-columns: minmax(0, 1fr) minmax(185px, .75fr) minmax(145px, auto); }
+.h2h-heatmap-head { color: var(--muted); font-size: 12px; }
+.h2h-heatmap-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.h2h-heatmap-cells > span {
+  display: grid; place-items: center; min-height: 27px; padding: 2px 0;
+  border-radius: 5px; text-align: center; font-size: 12px; font-weight: 700;
+}
+.h2h-heatmap-cells .win { background: var(--pitch-soft); color: var(--pitch); }
+.h2h-heatmap-cells .loss { background: var(--red-soft); color: var(--ink); }
+.h2h-heatmap-cells .draw { background: var(--yellow-soft); color: var(--ink); }
+.h2h-heatmap-cells .unknown { background: var(--chalk); color: var(--muted); }
+.h2h-heatmap-score { text-align: end; white-space: nowrap; }
+.h2h-analysis-team { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.h2h-analysis-team small, .h2h-heatmap-score small, .h2h-analysis-list-row small, .h2h-rival-row small { display: block; color: var(--muted); font-size: 12px; }
+.h2h-analysis-details { margin-top: 10px; }
+.h2h-analysis-details > summary { cursor: pointer; color: var(--pitch); padding-block: 7px; }
+.h2h-analysis-list-row { grid-template-columns: minmax(0, 1fr) auto 10px; }
+.h2h-analysis-list-row > span:nth-child(2) { text-align: end; font-size: 13px; }
+.h2h-analysis-series { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.h2h-analysis-panel { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.h2h-analysis-panel h3 { display: flex; align-items: center; gap: 9px; }
+.h2h-plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 8px; margin-block: 12px; }
+.h2h-plot-y { display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 0 1px; }
+.h2h-plot-y, .h2h-plot-x { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.h2h-plot-x { grid-column: 2; display: flex; justify-content: space-between; }
+.h2h-plot-area {
+  position: relative; min-height: 156px; border: 1px solid var(--line); border-radius: 8px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat, var(--paper);
+}
+.h2h-plot-area svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.h2h-plot-point { position: absolute; width: 7px; height: 7px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--pitch); }
+.h2h-plot-point.conflict { width: 9px; height: 9px; border: 1px solid var(--muted); border-radius: 2px; background: var(--yellow); z-index: 1; }
+.h2h-plot-average { fill: none; stroke: color-mix(in srgb, var(--yellow) 70%, var(--ink)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.h2h-plot-x-zero { position: absolute; inset: 0 50%; width: 1px; background: var(--line); }
+.h2h-analytics-link { align-self: center; color: var(--pitch); }
+.h2h-rival-row { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) auto 10px; }
+.h2h-rival-row > strong { white-space: nowrap; }
+.h2h-rival-bars { display: grid; gap: 4px; }
+.h2h-rival-bars > span { position: relative; isolation: isolate; display: block; text-align: end; padding-inline: 5px; font-size: 12px; }
+.h2h-rival-bars i { position: absolute; inset: 0 auto 0 0; z-index: -1; border-radius: 3px; background: var(--pitch-soft); }
+.h2h-rival-bars > span:nth-child(2) i { background: var(--line); }
+@media (max-width: 600px) {
+  .h2h-heatmap-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+  .h2h-heatmap-cells { grid-area: 2 / 1 / 3 / -1; }
+  .h2h-heatmap-head { padding-block: 5px; }
+  .h2h-rival-row { grid-template-columns: minmax(0, 1fr) auto 10px; }
+  .h2h-rival-bars { grid-area: 2 / 1 / 3 / 3; }
+  .h2h-rival-row > .h2h-open-icon { grid-area: 1 / 3 / 3; }
+}
